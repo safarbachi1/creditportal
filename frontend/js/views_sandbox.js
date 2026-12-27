@@ -50,34 +50,35 @@ export function renderSandbox(state) {
           </div>
 
           <nav class="sb-nav" style="margin-top:12px;">
-            <button type="button" class="sb-link ${activeTab === 'inquiry' ? 'active' : ''}" data-action="sb-tab" data-tab="inquiry">
-              ${icon('activity')} <span>آزمون زنده استعلام</span>
-            </button>
+            <div class="sb-card">
+              <button type="button" class="sb-link ${activeTab === 'inquiry' ? 'active' : ''}" data-action="sb-tab" data-tab="inquiry">
+                <span class="sb-item-main">${icon('activity')} <span>آزمون زنده استعلام</span></span>
+              </button>
+              <button type="button" class="sb-link ${activeTab === 'openapi' ? 'active' : ''}" data-action="sb-tab" data-tab="openapi">
+                <span class="sb-item-main">${icon('file')} <span>OpenAPI 3.0</span></span>
+              </button>
+            </div>
 
-            <div class="sb-group ${grpOpen ? 'open' : ''} ${['protocols', 'digipay', 'tara', 'nesiba'].includes(activeTab) ? 'has-active' : ''}">
+            <div class="sb-card sb-group ${grpOpen ? 'open' : ''} ${['protocols', 'digipay', 'tara', 'nesiba'].includes(activeTab) ? 'has-active' : ''}">
               <button type="button" class="sb-group-btn" data-action="toggle-sb-group" data-group="sb_protocols" aria-expanded="${grpOpen ? 'true' : 'false'}">
-                <span class="sb-group-label">${icon('plug')} <span>پروتکل‌های اتصال</span></span>
-                ${icon('chevronDown', 'sb-chevron')}
+                <span class="sb-group-label"><span>پروتکل‌های اتصال</span></span>
+                <span class="sb-group-meta">${icon('chevronDown', 'sb-chevron')}</span>
               </button>
               <div class="sb-subnav">
                 <button type="button" class="sb-sublink ${activeTab === 'protocols' ? 'active' : ''}" data-action="sb-tab" data-tab="protocols">
-                  ${icon('globe', 'icon-sm')} <span>همه تامین‌کنندگان</span>
+                  <span class="sb-item-main">${icon('globe', 'icon-sm')} <span>همه تامین‌کنندگان</span></span>
                 </button>
                 <button type="button" class="sb-sublink ${activeTab === 'digipay' ? 'active' : ''}" data-action="sb-tab" data-tab="digipay">
-                  ${icon('shop', 'icon-sm')} <span>دیجی‌پی (DigiPay)</span>
+                  <span class="sb-item-main">${icon('shop', 'icon-sm')} <span>دیجی‌پی (DigiPay)</span></span>
                 </button>
                 <button type="button" class="sb-sublink ${activeTab === 'tara' ? 'active' : ''}" data-action="sb-tab" data-tab="tara">
-                  ${icon('wallet', 'icon-sm')} <span>تارا (Tara)</span>
+                  <span class="sb-item-main">${icon('wallet', 'icon-sm')} <span>تارا (Tara)</span></span>
                 </button>
                 <button type="button" class="sb-sublink ${activeTab === 'nesiba' ? 'active' : ''}" data-action="sb-tab" data-tab="nesiba">
-                  ${icon('shield', 'icon-sm')} <span>نسیبا (Nesiba)</span>
+                  <span class="sb-item-main">${icon('shield', 'icon-sm')} <span>نسیبا (Nesiba)</span></span>
                 </button>
               </div>
             </div>
-
-            <button type="button" class="sb-link ${activeTab === 'openapi' ? 'active' : ''}" data-action="sb-tab" data-tab="openapi">
-              ${icon('file')} <span>مشخصات OpenAPI</span>
-            </button>
           </nav>
         </div>
 

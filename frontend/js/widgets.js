@@ -1,6 +1,7 @@
 // Global floating Support widget ("ارجاع به کارشناس"), circular Scroll-Progress Ring,
 // compact Accessibility toolbar (matching reference design), and Notification Bell.
 
+import { renderRoleGuideDrawer } from './guide.js';
 import { icon } from './icons.js';
 import { escapeHtml, formatDateTimeFa, toFa } from './utils.js';
 
@@ -138,15 +139,23 @@ export function renderFloatingWidgets(state) {
       </aside>
     ` : ''}
 
-    <!-- Bottom-Left: Compact Accessibility Button & Reference Toolbar -->
-    <div class="fab-stack fab-left">
+    <!-- Bottom-Left: Emphasized Guide Button (above A11y) + Accessibility Button & Guide Drawer -->
+    ${state.guideOpen ? '' : ''}
+    <div class="fab-stack fab-left ${state.guideOpen ? 'left-shifted' : ''}">
+      <button type="button" class="guide-fab-btn" data-action="toggle-guide-drawer" title="راهنمای نقش و مراحل کار" aria-label="راهنما">
+        <span class="guide-fab-ring" aria-hidden="true"></span>
+        ${state.guideOpen ? icon('x', 'icon-sm') : icon('bookOpen', 'icon-sm')}
+        <span class="guide-fab-label">راهنما</span>
+      </button>
       <button type="button" class="fab-btn fab-dark" data-action="toggle-a11y-panel" title="دسترسی‌پذیری" aria-label="دسترسی‌پذیری">
         ${state.a11yOpen ? icon('x') : icon('a11y')}
       </button>
     </div>
 
+    ${renderRoleGuideDrawer(state)}
+
     ${state.a11yOpen ? `
-      <aside class="float-panel float-panel-left" aria-label="تنظیمات دسترسی‌پذیری">
+      <aside class="float-panel float-panel-left ${state.guideOpen ? 'left-shifted' : ''}" aria-label="تنظیمات دسترسی‌پذیری">
         <div class="a11y-card">
           <div class="a11y-section">
             <div class="a11y-sec-title">اندازه فونت</div>

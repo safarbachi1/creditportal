@@ -2,6 +2,7 @@
 
 import { apiRequest, setCsrfToken } from './api.js';
 import { destroyCharts, renderAdminCharts } from './charts.js';
+import { getGuideConfig } from './guide.js';
 import { icon } from './icons.js';
 import {
   buildAdminUserModal,
@@ -102,6 +103,11 @@ const state = {
 
   a11y: loadA11y(),
   a11yOpen: false,
+  guideOpen: false,
+  guideStep: 0,
+  guideAuto: false,
+  sidebarBadgeItems: {},
+  sidebarBadges: {},
   scrollPct: 0,
 
   empTab: 'overview',
@@ -254,14 +260,105 @@ function render() {
   }
 }
 
+let guideAutoTimer = null;
+
+function stopGuideAuto() {
+  state.guideAuto = false;
+  if (guideAutoTimer) {
+    clearInterval(guideAutoTimer);
+    guideAutoTimer = null;
+  }
+}
+
+function startGuideAuto() {
+  stopGuideAuto();
+  state.guideAuto = true;
+  guideAutoTimer = setInterval(() => {
+    if (!state.guideOpen) { stopGuideAuto(); return; }
+    const steps = getGuideConfig(state).steps || [];
+    if (!steps.length) return;
+    state.guideStep = (state.guideStep + 1) % steps.length;
+    const cur = steps[state.guideStep];
+    if (cur?.tab && (state.portal === 'admin' || state.portal === 'employee' || state.portal === 'sandbox')) {
+      if (state.portal === 'admin') state.adminTab = cur.tab;
+      else if (state.portal === 'employee') state.empTab = cur.tab;
+      else if (state.portal === 'sandbox') state.sandboxTab = cur.tab;
+    }
+    render();
+  }, 3400);
+}
+
+function _seenStorageKey() {
+  const uid = state.user?.principal_id || 'anon';
+  return `rasa_seen_badges_${state.user?.principal_type || 'guest'}_${uid}`;
+}
+
+function _loadSeenBadges() {
+  try {
+    return JSON.parse(localStorage.getItem(_seenStorageKey()) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function _saveSeenBadges(obj) {
+  try { localStorage.setItem(_seenStorageKey(), JSON.stringify(obj)); } catch { /* ignore */ }
+}
+
+function recomputeSidebarBadgeCounts() {
+  const seenMap = _loadSeenBadges();
+  const counts = {};
+  for (const [tabId, ids] of Object.entries(state.sidebarBadgeItems || {})) {
+    const seenSet = new Set(seenMap[tabId] || []);
+    const unseen = (ids || []).filter((id) => !seenSet.has(id));
+    if (unseen.length > 0) counts[tabId] = unseen.length;
+  }
+  state.sidebarBadges = counts;
+}
+
+function markTabBadgeSeen(tabId) {
+  if (!state.user || !tabId) return;
+  const ids = state.sidebarBadgeItems?.[tabId] || [];
+  if (!ids.length) return;
+  const seenMap = _loadSeenBadges();
+  const prev = new Set(seenMap[tabId] || []);
+  let changed = false;
+  for (const id of ids) {
+    if (!prev.has(id)) { prev.add(id); changed = true; }
+  }
+  if (changed) {
+    seenMap[tabId] = Array.from(prev).slice(-200);
+    _saveSeenBadges(seenMap);
+    recomputeSidebarBadgeCounts();
+  }
+}
+
+async function refreshSidebarBadges() {
+  if (!state.user) {
+    state.sidebarBadgeItems = {};
+    state.sidebarBadges = {};
+    return;
+  }
+  try {
+    const res = await apiRequest('GET', '/api/v1/sidebar/badges');
+    state.sidebarBadgeItems = res.tab_items || {};
+    recomputeSidebarBadgeCounts();
+  } catch { /* ignore */ }
+}
+
 async function refreshNotifications() {
   if (!state.user) {
     state.notifications = [];
     state.notifUnread = 0;
+    state.sidebarBadgeItems = {};
+    state.sidebarBadges = {};
     return;
   }
   try {
-    const res = await apiRequest('GET', '/api/v1/notifications');
+    const [res] = await Promise.all([
+      apiRequest('GET', '/api/v1/notifications'),
+      refreshSidebarBadges(),
+    ]);
     state.notifications = res.notifications || [];
     state.notifUnread = res.unread_count || 0;
   } catch { /* ignore */ }
@@ -336,6 +433,7 @@ async function loadEmployeeData() {
       state.empSessions = ses.sessions || [];
     }
     await refreshNotifications();
+    markTabBadgeSeen(state.empTab);
     render();
   } catch (e) {
     if (e.status === 401) { state.user = null; state.portal = 'login-employee'; }
@@ -413,6 +511,7 @@ async function loadAdminTab(tab) {
       }
     }
     await refreshNotifications();
+    markTabBadgeSeen(chosen);
   } catch (e) {
     if (e.status === 401) { state.user = null; state.portal = 'login-admin'; }
     toast(e.message, 'error');
@@ -609,6 +708,49 @@ document.addEventListener('click', async (ev) => {
       const res = await apiRequest('POST', '/api/v1/support/chat', { faq_id: fid });
       state.supportChat.push({ sender_type: 'auto', body: res.answer, suggest_escalate: res.suggest_escalate });
       renderWidgets();
+    }
+    // Role Guide Drawer
+    else if (a === 'toggle-guide-drawer') {
+      state.guideOpen = !state.guideOpen;
+      if (state.guideOpen) {
+        state.guideStep = 0;
+        state.a11yOpen = false;
+      } else {
+        stopGuideAuto();
+      }
+      render();
+    } else if (a === 'guide-set-step') {
+      stopGuideAuto();
+      state.guideStep = Number(btn.dataset.idx || 0);
+      render();
+    } else if (a === 'guide-prev') {
+      stopGuideAuto();
+      state.guideStep = Math.max(0, state.guideStep - 1);
+      render();
+    } else if (a === 'guide-next') {
+      stopGuideAuto();
+      const total = getGuideConfig(state).steps.length;
+      state.guideStep = Math.min(total - 1, state.guideStep + 1);
+      render();
+    } else if (a === 'guide-toggle-auto') {
+      if (state.guideAuto) stopGuideAuto();
+      else startGuideAuto();
+      renderWidgets();
+    } else if (a === 'guide-jump') {
+      const step = getGuideConfig(state).steps[Number(btn.dataset.idx || 0)];
+      if (step) {
+        if (step.portal && step.portal !== state.portal) {
+          await navigate(step.portal);
+        } else if (state.portal === 'admin' && step.tab) {
+          await loadAdminTab(step.tab);
+        } else if (state.portal === 'employee' && step.tab) {
+          state.empTab = step.tab;
+          await loadEmployeeData();
+        } else if (state.portal === 'sandbox' && step.tab) {
+          state.sandboxTab = step.tab;
+          render();
+        }
+      }
     }
     // Compact Accessibility Widget
     else if (a === 'toggle-a11y-panel') {

@@ -577,6 +577,7 @@ def handle_extended_route(
     # Require authenticated session below for protected routes.
     if (
         not path.startswith("/api/v1/notifications")
+        and not path.startswith("/api/v1/sidebar/")
         and not path.startswith("/api/v1/employee/tickets")
         and not path.startswith("/api/v1/admin/")
     ):
@@ -917,6 +918,63 @@ def handle_extended_route(
         items = _visible_notifications_for_principal(conn, principal)
         unread = sum(1 for x in items if not x["is_read"])
         send_json(200, {"notifications": items, "unread_count": unread})
+        return True
+
+    if method == "GET" and path == "/api/v1/sidebar/badges":
+        tab_items: dict[str, list[str]] = {}
+        if principal.principal_type == "admin":
+            perms = set(principal.permissions)
+            if "employees:read" in perms:
+                rows = conn.execute("SELECT id FROM employees WHERE status = 'pending' AND archived_at IS NULL").fetchall()
+                if rows:
+                    tab_items["employees"] = [f"emp:{r['id']}" for r in rows]
+            if "reconciliation:read" in perms:
+                rows = conn.execute("SELECT id FROM reconciliations WHERE status IN ('open', 'investigating')").fetchall()
+                if rows:
+                    tab_items["reconciliation"] = [f"rec:{r['id']}" for r in rows]
+            if "support:manage" in perms:
+                rows = conn.execute("SELECT id FROM support_tickets WHERE status IN ('open', 'in_progress')").fetchall()
+                if rows:
+                    tab_items["support_admin"] = [f"tkt:{r['id']}" for r in rows]
+            if "payroll:read" in perms:
+                rows = conn.execute("SELECT id FROM installments WHERE status = 'upcoming' AND settlement_mode = 'payroll_deduction'").fetchall()
+                if rows:
+                    tab_items["payroll"] = [f"pay:{r['id']}" for r in rows]
+            if "ledger:read" in perms:
+                rows = conn.execute("SELECT id FROM transactions WHERE state IN ('RESERVED', 'AUTHORIZED', 'VERIFIED') ORDER BY created_at DESC LIMIT 20").fetchall()
+                if rows:
+                    tab_items["ledger"] = [f"tx:{r['id']}" for r in rows]
+            if "audit:read" in perms:
+                rows = conn.execute("SELECT seq FROM audit_logs WHERE level = 'security' ORDER BY seq DESC LIMIT 10").fetchall()
+                if rows:
+                    tab_items["audit"] = [f"aud:{r['seq']}" for r in rows]
+        else:
+            emp_id = principal.principal_id
+            tk_rows = conn.execute(
+                "SELECT id, updated_at FROM support_tickets WHERE requester_type = 'employee' AND requester_id = ? AND status IN ('open', 'in_progress', 'waiting_user')",
+                (emp_id,),
+            ).fetchall()
+            if tk_rows:
+                tab_items["tickets"] = [f"etkt:{r['id']}:{r['updated_at'][:19]}" for r in tk_rows]
+            tx_rows = conn.execute(
+                "SELECT id, state FROM transactions WHERE employee_id = ? ORDER BY created_at DESC LIMIT 10",
+                (emp_id,),
+            ).fetchall()
+            if tx_rows:
+                tab_items["transactions"] = [f"etx:{r['id']}:{r['state']}" for r in tx_rows]
+            ins_rows = conn.execute(
+                "SELECT id FROM installments WHERE employee_id = ? AND status = 'upcoming'",
+                (emp_id,),
+            ).fetchall()
+            if ins_rows:
+                tab_items["installments"] = [f"eins:{r['id']}" for r in ins_rows]
+            dis_rows = conn.execute(
+                "SELECT id FROM reconciliations WHERE employee_id = ? AND status != 'resolved'",
+                (emp_id,),
+            ).fetchall()
+            if dis_rows:
+                tab_items["support"] = [f"edis:{r['id']}" for r in dis_rows]
+        send_json(200, {"tab_items": tab_items})
         return True
 
     m_nr = re.fullmatch(r"/api/v1/notifications/([A-Za-z0-9\-]+)/read", path)

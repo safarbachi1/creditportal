@@ -1,6 +1,7 @@
 // Organization Admin Console views (9 RBAC-scoped modules).
 
 import { icon } from './icons.js';
+import { getGuideConfig } from './guide.js';
 import {
   badge,
   EMP_STATUS_MAP,
@@ -25,7 +26,7 @@ import {
 } from './views_admin_ext.js';
 
 const ADMIN_TABS = [
-  { id: 'dashboard', label: 'داشبورد مدیریتی', icon: 'dashboard', perm: 'dashboard:read' },
+  { id: 'dashboard', label: 'داشبورد', icon: 'dashboard', perm: 'dashboard:read' },
   { id: 'org_chart', label: 'چارت سازمانی', icon: 'building', perm: 'employees:read' },
   { id: 'employees', label: 'کارکنان و عضویت', icon: 'users', perm: 'employees:read' },
   { id: 'policies', label: 'سیاست‌های اعتبار', icon: 'sliders', perm: 'policies:read' },
@@ -92,29 +93,41 @@ export function renderAdminPortal(state) {
   const activeMeta = tabById.get(activeTab) || ADMIN_TABS[0];
   const perms = new Set(user?.permissions || []);
   const openGroups = state.openAdminGroups || {};
+  const badges = state.sidebarBadges || {};
+  const guideHighlightTab = state.guideOpen ? (getGuideConfig(state).steps[state.guideStep || 0]?.tab || null) : null;
+  const bHtml = (n) => (n > 0 ? `<span class="sb-badge tnum">${toFa(n)}</span>` : '');
 
   const dashboardItem = tabById.get('dashboard');
   const navHtml = `
     ${dashboardItem ? `
-      <button type="button" class="sb-link ${activeTab === 'dashboard' ? 'active' : ''}" data-action="admin-tab" data-tab="dashboard">
-        ${icon(dashboardItem.icon)} <span>${escapeHtml(dashboardItem.label)}</span>
-      </button>
+      <div class="sb-card">
+        <button type="button" class="sb-link ${activeTab === 'dashboard' ? 'active' : ''} ${guideHighlightTab === 'dashboard' ? 'guide-spotlight' : ''}" data-action="admin-tab" data-tab="dashboard">
+          <span class="sb-item-main">${icon('home')} <span>${escapeHtml(dashboardItem.label)}</span></span>
+          ${bHtml(badges.dashboard || 0)}
+        </button>
+      </div>
     ` : ''}
     ${ADMIN_MENU_GROUPS.map((grp) => {
       const children = grp.items.map((id) => tabById.get(id)).filter(Boolean);
       if (!children.length) return '';
       const hasActive = children.some((c) => c.id === activeTab);
-      const isOpen = openGroups[grp.id] !== undefined ? openGroups[grp.id] : hasActive;
+      const hasGuideTarget = children.some((c) => c.id === guideHighlightTab);
+      const isOpen = hasGuideTarget || (openGroups[grp.id] !== undefined ? openGroups[grp.id] : hasActive);
+      const groupSum = children.reduce((acc, c) => acc + Number(badges[c.id] || 0), 0);
       return `
-        <div class="sb-group ${isOpen ? 'open' : ''} ${hasActive ? 'has-active' : ''}">
+        <div class="sb-card sb-group ${isOpen ? 'open' : ''} ${hasActive ? 'has-active' : ''}">
           <button type="button" class="sb-group-btn" data-action="toggle-admin-group" data-group="${grp.id}" aria-expanded="${isOpen ? 'true' : 'false'}">
-            <span class="sb-group-label">${icon(grp.icon)} <span>${escapeHtml(grp.label)}</span></span>
-            ${icon('chevronDown', 'sb-chevron')}
+            <span class="sb-group-label"><span>${escapeHtml(grp.label)}</span></span>
+            <span class="sb-group-meta">
+              ${!isOpen ? bHtml(groupSum) : ''}
+              ${icon('chevronDown', 'sb-chevron')}
+            </span>
           </button>
           <div class="sb-subnav">
             ${children.map((t) => `
-              <button type="button" class="sb-sublink ${activeTab === t.id ? 'active' : ''}" data-action="admin-tab" data-tab="${t.id}">
-                ${icon(t.icon, 'icon-sm')} <span>${escapeHtml(t.label)}</span>
+              <button type="button" class="sb-sublink ${activeTab === t.id ? 'active' : ''} ${guideHighlightTab === t.id ? 'guide-spotlight' : ''}" data-action="admin-tab" data-tab="${t.id}">
+                <span class="sb-item-main">${icon(t.icon, 'icon-sm')} <span>${escapeHtml(t.label)}</span></span>
+                ${bHtml(badges[t.id] || 0)}
               </button>
             `).join('')}
           </div>

@@ -1,6 +1,7 @@
 // Employee portal views (7 modules).
 
 import { icon } from './icons.js';
+import { getGuideConfig } from './guide.js';
 import {
   badge,
   escapeHtml,
@@ -38,25 +39,37 @@ export function renderEmployeePortal(state) {
   const tabById = new Map(EMP_TABS.map((t) => [t.id, t]));
   const currentTabMeta = tabById.get(activeTab) || EMP_TABS[0];
   const openGroups = state.openEmpGroups || {};
+  const badges = state.sidebarBadges || {};
+  const guideHighlightTab = state.guideOpen ? (getGuideConfig(state).steps[state.guideStep || 0]?.tab || null) : null;
+  const bHtml = (n) => (n > 0 ? `<span class="sb-badge tnum">${toFa(n)}</span>` : '');
 
   const empNavHtml = `
-    <button type="button" class="sb-link ${activeTab === 'overview' ? 'active' : ''}" data-action="emp-tab" data-tab="overview">
-      ${icon('dashboard')} <span>داشبورد اعتبار من</span>
-    </button>
+    <div class="sb-card">
+      <button type="button" class="sb-link ${activeTab === 'overview' ? 'active' : ''} ${guideHighlightTab === 'overview' ? 'guide-spotlight' : ''}" data-action="emp-tab" data-tab="overview">
+        <span class="sb-item-main">${icon('home')} <span>داشبورد</span></span>
+        ${bHtml(badges.overview || 0)}
+      </button>
+    </div>
     ${EMP_MENU_GROUPS.map((grp) => {
       const children = grp.items.map((id) => tabById.get(id)).filter(Boolean);
       const hasActive = children.some((c) => c.id === activeTab);
-      const isOpen = openGroups[grp.id] !== undefined ? openGroups[grp.id] : hasActive;
+      const hasGuideTarget = children.some((c) => c.id === guideHighlightTab);
+      const isOpen = hasGuideTarget || (openGroups[grp.id] !== undefined ? openGroups[grp.id] : hasActive);
+      const groupSum = children.reduce((acc, c) => acc + Number(badges[c.id] || 0), 0);
       return `
-        <div class="sb-group ${isOpen ? 'open' : ''} ${hasActive ? 'has-active' : ''}">
+        <div class="sb-card sb-group ${isOpen ? 'open' : ''} ${hasActive ? 'has-active' : ''}">
           <button type="button" class="sb-group-btn" data-action="toggle-emp-group" data-group="${grp.id}" aria-expanded="${isOpen ? 'true' : 'false'}">
-            <span class="sb-group-label">${icon(grp.icon)} <span>${escapeHtml(grp.label)}</span></span>
-            ${icon('chevronDown', 'sb-chevron')}
+            <span class="sb-group-label"><span>${escapeHtml(grp.label)}</span></span>
+            <span class="sb-group-meta">
+              ${!isOpen ? bHtml(groupSum) : ''}
+              ${icon('chevronDown', 'sb-chevron')}
+            </span>
           </button>
           <div class="sb-subnav">
             ${children.map((t) => `
-              <button type="button" class="sb-sublink ${activeTab === t.id ? 'active' : ''}" data-action="emp-tab" data-tab="${t.id}">
-                ${icon(t.icon, 'icon-sm')} <span>${escapeHtml(t.label)}</span>
+              <button type="button" class="sb-sublink ${activeTab === t.id ? 'active' : ''} ${guideHighlightTab === t.id ? 'guide-spotlight' : ''}" data-action="emp-tab" data-tab="${t.id}">
+                <span class="sb-item-main">${icon(t.icon, 'icon-sm')} <span>${escapeHtml(t.label)}</span></span>
+                ${bHtml(badges[t.id] || 0)}
               </button>
             `).join('')}
           </div>

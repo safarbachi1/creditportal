@@ -5,6 +5,7 @@ from __future__ import annotations
 import mimetypes
 import os
 import sys
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -24,5 +25,8 @@ from backend.server import RasaApplication, make_handler  # noqa: E402
 
 _settings = load_settings()
 _app = RasaApplication(_settings)
+_BaseHandler = make_handler(_app)
 
-handler = make_handler(_app)
+
+class handler(_BaseHandler, BaseHTTPRequestHandler):
+    pass

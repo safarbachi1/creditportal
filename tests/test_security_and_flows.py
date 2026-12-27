@@ -646,6 +646,58 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
         st_del_qa, _, _ = sa.request("DELETE", f"/api/v1/admin/org-units/{qa_id}")
         self.assertEqual(st_del_qa, 200)
 
+    def test_security_hardening_compression_seo_and_sessions(self) -> None:
+        anon = TestClient("127.0.0.1", self.port)
+
+        # 1. Path traversal attempts must be blocked (403/404)
+        for bad_path in ("/../backend/config.py", "/%2e%2e/backend/config.py", "/..%2fbackend%2fconfig.py"):
+            st_t, _, _ = anon.request("GET", bad_path)
+            self.assertIn(st_t, (400, 403, 404), bad_path)
+
+        # 2. SEO files must be served with 200
+        st_rob, _, hdr_rob = anon.request("GET", "/robots.txt")
+        self.assertEqual(st_rob, 200)
+        self.assertIn("text/plain", hdr_rob.get("content-type", ""))
+        st_map, _, hdr_map = anon.request("GET", "/sitemap.xml")
+        self.assertEqual(st_map, 200)
+        self.assertIn("xml", hdr_map.get("content-type", ""))
+        st_fav, _, _ = anon.request("GET", "/favicon.svg")
+        self.assertEqual(st_fav, 200)
+
+        # 3. Gzip compression enabled for HTML & CSS when accepted
+        st_css, _, hdr_css = anon.request("GET", "/styles.css?v=18", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(st_css, 200)
+        self.assertEqual(hdr_css.get("content-encoding"), "gzip")
+        self.assertIn("immutable", hdr_css.get("cache-control", ""))
+
+        # 4. Protected endpoints reject unauthenticated access
+        self.assertEqual(anon.request("GET", "/api/v1/sidebar/badges")[0], 401)
+        self.assertEqual(anon.request("POST", "/api/v1/employee/sessions/revoke-others", {})[0], 401)
+        self.assertEqual(anon.request("POST", "/api/v1/admin/sessions/revoke-others", {})[0], 401)
+
+        # 5. Employee manages own sessions: revoke others preserves current
+        emp_a = self._login_employee("6219-8610-4428-9104")
+        emp_b = self._login_employee("6219-8610-4428-9104")
+        st_ro, d_ro, _ = emp_a.request("POST", "/api/v1/employee/sessions/revoke-others", {})
+        self.assertEqual(st_ro, 200, d_ro)
+        self.assertGreaterEqual(d_ro["revoked_count"], 1)
+        self.assertEqual(emp_a.request("GET", "/api/v1/employee/overview")[0], 200)
+        self.assertEqual(emp_b.request("GET", "/api/v1/employee/overview")[0], 401)
+
+        # 6. Admin lists all sessions with display_name & revokes all other sessions
+        sa = self._login_admin("m.rad@rasa.ir", "RasaAdmin!2026#")
+        st_ls, d_ls, _ = sa.request("GET", "/api/v1/admin/sessions")
+        self.assertEqual(st_ls, 200, d_ls)
+        self.assertTrue(any(s["current"] for s in d_ls["sessions"]))
+        self.assertTrue(any(s.get("display_name") for s in d_ls["sessions"]))
+
+        st_ao, d_ao, _ = sa.request("POST", "/api/v1/admin/sessions/revoke-others", {})
+        self.assertEqual(st_ao, 200, d_ao)
+        self.assertGreaterEqual(d_ao["revoked_count"], 1)
+        # Admin's current session stays alive, employee's session is revoked
+        self.assertEqual(sa.request("GET", "/api/v1/admin/sessions")[0], 200)
+        self.assertEqual(emp_a.request("GET", "/api/v1/employee/overview")[0], 401)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,7 +20,7 @@ const EMP_TABS = [
   { id: 'privacy', label: 'حریم خصوصی و شناسه‌ها', icon: 'shield' },
   { id: 'tickets', label: 'تیکت‌های من', icon: 'chat' },
   { id: 'support', label: 'ثبت مغایرت مالی', icon: 'life' },
-  { id: 'sessions', label: 'نشست‌های فعال و امنیت', icon: 'monitor' },
+  { id: 'sessions', label: 'مدیریت نشست‌ها', icon: 'monitor' },
 ];
 
 const EMP_MENU_GROUPS = [
@@ -653,14 +653,18 @@ function renderEmployeeTickets(state) {
 
 function renderSessions(state) {
   const sessions = state.empSessions || [];
+  const otherCount = sessions.filter((s) => !s.current).length;
   return `
     <div class="card">
       <div class="card-head">
         <div>
-          <h3 class="card-title">نشست‌های فعال حساب کاربری</h3>
-          <p class="card-subtitle">امکان ابطال فوری نشست‌های غیرمجاز در سطح پایگاه داده سرور.</p>
+          <h3 class="card-title">مدیریت نشست‌های فعال حساب من</h3>
+          <p class="card-subtitle">امکان ابطال فوری دستگاه‌های دیگر یا نشست‌های ناشناس در سرور.</p>
         </div>
-        <button type="button" class="btn btn-sm btn-outline" data-action="reload-emp-sessions">${icon('refresh', 'icon-sm')} به‌روزرسانی</button>
+        <div class="row" style="gap:8px;flex-wrap:wrap;">
+          ${otherCount > 0 ? `<button type="button" class="btn btn-sm btn-soft-danger" data-action="revoke-emp-other-sessions">${icon('logout', 'icon-sm')} خروج از سایر دستگاه‌ها (${toFa(otherCount)})</button>` : ''}
+          <button type="button" class="btn btn-sm btn-outline" data-action="reload-emp-sessions">${icon('refresh', 'icon-sm')} به‌روزرسانی</button>
+        </div>
       </div>
       <div class="table-wrap">
         <table class="table">

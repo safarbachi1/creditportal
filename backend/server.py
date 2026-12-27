@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import csv
+import gzip
+import hashlib
 import io
 import json
 import mimetypes
+import os
 import re
 import sqlite3
 import threading
@@ -17,7 +20,7 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .adapters import get_adapter, list_adapters
 from .audit import verify_audit_chain, write_audit
@@ -307,36 +310,52 @@ def make_handler(app: RasaApplication):
             self.send_header("X-Request-Id", self._req_id())
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-XSS-Protection", "0")
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
             self.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-            if app.settings.env == "production":
-                self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            if app.settings.env == "production" or os.environ.get("VERCEL"):
+                self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload")
             if is_api:
                 self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, private")
                 self.send_header("Pragma", "no-cache")
             else:
                 csp = (
                     "default-src 'self'; "
-                    "script-src 'self' https://cdn.jsdelivr.net https://unpkg.com; "
-                    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                    "font-src 'self' https://fonts.gstatic.com data:; "
+                    "script-src 'self' https://cdn.jsdelivr.net; "
+                    "style-src 'self' 'unsafe-inline'; "
+                    "font-src 'self' data:; "
                     "img-src 'self' data:; "
                     "connect-src 'self'; "
+                    "manifest-src 'self'; "
                     "frame-ancestors 'none'; "
                     "base-uri 'self'; "
                     "form-action 'self'"
                 )
                 self.send_header("Content-Security-Policy", csp)
 
+        def _maybe_gzip(self, raw: bytes, content_type: str) -> tuple[bytes, bool]:
+            accept = self.headers.get("Accept-Encoding", "").lower()
+            compressible = any(
+                t in content_type
+                for t in ("text/", "application/json", "application/javascript", "application/xml", "image/svg+xml", "manifest+json")
+            )
+            if "gzip" in accept and compressible and len(raw) >= 512:
+                return gzip.compress(raw, compresslevel=6), True
+            return raw, False
+
         def _send_json(self, code: int, payload: dict[str, Any], set_cookies: list[str] | None = None) -> None:
-            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            body, is_gz = self._maybe_gzip(raw, "application/json")
             if code in {413, 429}:
                 self.close_connection = True
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw)))
+            if is_gz:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(body)))
             if code in {413, 429}:
                 self.send_header("Connection", "close")
             self._apply_security_headers(is_api=True)
@@ -344,7 +363,7 @@ def make_handler(app: RasaApplication):
                 for c in set_cookies:
                     self.send_header("Set-Cookie", c)
             self.end_headers()
-            self.wfile.write(raw)
+            self.wfile.write(body)
 
         def _send_csv(self, filename: str, csv_text: str) -> None:
             raw = ("\ufeff" + csv_text).encode("utf-8")
@@ -360,7 +379,7 @@ def make_handler(app: RasaApplication):
             parts = [f"{name}={value}", "Path=/", f"Max-Age={max_age}", "SameSite=Strict"]
             if http_only:
                 parts.append("HttpOnly")
-            if app.settings.env == "production":
+            if app.settings.env == "production" or os.environ.get("VERCEL"):
                 parts.append("Secure")
             return "; ".join(parts)
 
@@ -448,8 +467,12 @@ def make_handler(app: RasaApplication):
                 return self._check_bucket(f"api:{ip}", app.settings.rate_limit_default_per_min, 60)
             return True
 
-        def _serve_static(self, req_path: str) -> None:
-            rel = "index.html" if req_path in {"/", ""} else req_path.lstrip("/")
+        def _serve_static(self, req_path: str, query_str: str = "") -> None:
+            decoded = unquote(req_path or "/")
+            if "\x00" in decoded or ".." in Path(decoded).parts:
+                self._send_json(403, {"error": "FORBIDDEN", "message": "مسیر غیرمجاز."})
+                return
+            rel = "index.html" if decoded in {"/", ""} else decoded.lstrip("/")
             base = FRONTEND_DIR.resolve()
             candidate = (base / rel).resolve()
             try:
@@ -465,19 +488,42 @@ def make_handler(app: RasaApplication):
                     self._send_json(404, {"error": "NOT_FOUND", "message": "فایل یافت نشد."})
                     return
             data = candidate.read_bytes()
-            mime, _ = mimetypes.guess_type(str(candidate))
-            if candidate.suffix == ".js":
-                mime = "application/javascript; charset=utf-8"
-            elif candidate.suffix == ".css":
-                mime = "text/css; charset=utf-8"
-            elif candidate.suffix == ".html":
-                mime = "text/html; charset=utf-8"
+            ext = candidate.suffix.lower()
+            mime_map = {
+                ".js": "application/javascript; charset=utf-8",
+                ".css": "text/css; charset=utf-8",
+                ".html": "text/html; charset=utf-8",
+                ".woff2": "font/woff2",
+                ".svg": "image/svg+xml",
+                ".txt": "text/plain; charset=utf-8",
+                ".xml": "application/xml; charset=utf-8",
+                ".webmanifest": "application/manifest+json; charset=utf-8",
+            }
+            mime = mime_map.get(ext) or mimetypes.guess_type(str(candidate))[0] or "application/octet-stream"
+            etag = f'"{hashlib.sha256(data).hexdigest()[:16]}"'
+            if self.headers.get("If-None-Match", "").strip() == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self._apply_security_headers(is_api=False)
+                self.end_headers()
+                return
+            body, is_gz = self._maybe_gzip(data, mime)
             self.send_response(200)
-            self.send_header("Content-Type", mime or "application/octet-stream")
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Type", mime)
+            self.send_header("ETag", etag)
+            if ext in {".woff2", ".svg", ".png", ".jpg", ".webp", ".webmanifest"} or (ext in {".css", ".js"} and "v=" in query_str):
+                self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            elif ext in {".html", ".txt", ".xml"}:
+                self.send_header("Cache-Control", "public, max-age=300, must-revalidate")
+            else:
+                self.send_header("Cache-Control", "public, max-age=3600")
+            if is_gz:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(body)))
             self._apply_security_headers(is_api=False)
             self.end_headers()
-            self.wfile.write(data)
+            self.wfile.write(body)
 
         def do_GET(self) -> None:
             self._dispatch("GET")
@@ -504,7 +550,7 @@ def make_handler(app: RasaApplication):
 
             if not path.startswith("/api/"):
                 if method == "GET":
-                    self._serve_static(path)
+                    self._serve_static(path, parsed.query)
                 else:
                     self._send_json(405, {"error": "METHOD_NOT_ALLOWED", "message": "متد غیرمجاز."})
                 return
@@ -1243,6 +1289,27 @@ def make_handler(app: RasaApplication):
                 })
                 return
 
+            if method == "POST" and path == "/api/v1/employee/sessions/revoke-others":
+                require_permission(principal, "employee:self:sessions:manage")
+                with atomic(conn):
+                    cur = conn.execute(
+                        """
+                        UPDATE sessions SET revoked_at = ?
+                        WHERE principal_type = 'employee' AND principal_id = ?
+                          AND id != ? AND revoked_at IS NULL
+                        """,
+                        (_now_iso(), principal.principal_id, principal.session_id),
+                    )
+                    write_audit(
+                        conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                        actor_role="employee", action="employee_other_sessions_revoked",
+                        target_type="session", target_id=principal.principal_id,
+                        outcome="success", level="warning", ip_address=ip, request_id=rid,
+                        metadata={"revoked_count": cur.rowcount},
+                    )
+                self._send_json(200, {"ok": True, "revoked_count": cur.rowcount})
+                return
+
             m_emp_ses_rev = re.fullmatch(r"/api/v1/employee/sessions/([A-Za-z0-9\-]+)/revoke", path)
             if method == "POST" and m_emp_ses_rev:
                 require_permission(principal, "employee:self:sessions:manage")
@@ -1960,15 +2027,70 @@ def make_handler(app: RasaApplication):
                 require_permission(principal, "sessions:read")
                 rows = conn.execute(
                     """
-                    SELECT id, principal_type, principal_id, role, ip_address, user_agent,
-                           created_at, last_seen_at, expires_at
-                    FROM sessions
-                    WHERE revoked_at IS NULL
-                    ORDER BY last_seen_at DESC
-                    LIMIT 100
+                    SELECT s.id, s.principal_type, s.principal_id, s.role, s.ip_address, s.user_agent,
+                           s.created_at, s.last_seen_at, s.expires_at,
+                           CASE
+                             WHEN s.principal_type = 'admin' THEN COALESCE(a.full_name, s.principal_id)
+                             ELSE COALESCE(e.full_name, s.principal_id)
+                           END AS display_name
+                    FROM sessions s
+                    LEFT JOIN admin_users a ON s.principal_type = 'admin' AND a.id = s.principal_id
+                    LEFT JOIN employees e ON s.principal_type = 'employee' AND e.id = s.principal_id
+                    WHERE s.revoked_at IS NULL
+                    ORDER BY s.last_seen_at DESC
+                    LIMIT 200
                     """
                 ).fetchall()
-                self._send_json(200, {"sessions": [dict(r) for r in rows]})
+                self._send_json(200, {
+                    "sessions": [
+                        {**dict(r), "current": r["id"] == principal.session_id}
+                        for r in rows
+                    ]
+                })
+                return
+
+            if method == "POST" and path == "/api/v1/admin/sessions/revoke-others":
+                require_permission(principal, "sessions:revoke")
+                with atomic(conn):
+                    cur = conn.execute(
+                        "UPDATE sessions SET revoked_at = ? WHERE id != ? AND revoked_at IS NULL",
+                        (_now_iso(), principal.session_id),
+                    )
+                    write_audit(
+                        conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                        actor_role=principal.role, action="admin_other_sessions_revoked",
+                        target_type="session", target_id="ALL_OTHERS", outcome="success",
+                        level="warning", ip_address=ip, request_id=rid,
+                        metadata={"revoked_count": cur.rowcount},
+                    )
+                self._send_json(200, {"ok": True, "revoked_count": cur.rowcount})
+                return
+
+            if method == "POST" and path == "/api/v1/admin/sessions/revoke-user":
+                require_permission(principal, "sessions:revoke")
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"principal_type", "principal_id"}))
+                ptype = require_str(body, "principal_type", 4, 16)
+                pid = require_str(body, "principal_id", 2, 48)
+                if ptype not in {"admin", "employee"}:
+                    raise ValueError("نوع کاربر نامعتبر است.")
+                with atomic(conn):
+                    cur = conn.execute(
+                        """
+                        UPDATE sessions SET revoked_at = ?
+                        WHERE principal_type = ? AND principal_id = ?
+                          AND id != ? AND revoked_at IS NULL
+                        """,
+                        (_now_iso(), ptype, pid, principal.session_id),
+                    )
+                    write_audit(
+                        conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                        actor_role=principal.role, action="admin_user_sessions_revoked",
+                        target_type="session", target_id=f"{ptype}:{pid}", outcome="success",
+                        level="warning", ip_address=ip, request_id=rid,
+                        metadata={"revoked_count": cur.rowcount},
+                    )
+                self._send_json(200, {"ok": True, "revoked_count": cur.rowcount})
                 return
 
             m_ses_rev = re.fullmatch(r"/api/v1/admin/sessions/([A-Za-z0-9\-]+)/revoke", path)

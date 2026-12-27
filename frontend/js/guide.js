@@ -93,7 +93,8 @@ export function getGuideConfig(state) {
       { tab: 'payroll', perm: 'payroll:read', title: 'کسر از حقوق و تسویه', desc: 'لیست اقساط دوره را دریافت کرده و پس از تایید، بسته تسویه گروهی ثبت نمایید.', graphic: 'ledger' },
       { tab: 'support_admin', perm: 'support:manage', title: 'پشتیبانی و پایگاه دانش', desc: 'به تیکت‌های ارجاع‌شده پاسخ دهید و پرسش‌های متداول عمومی را مدیریت کنید.', graphic: 'default' },
       { tab: 'sms_notifications', perm: 'sms:manage', title: 'پیامک، یادآور و اعلان', desc: 'تنظیم درگاه کاوه‌نگار و ملی‌پیامک، الگوهای پترن، یادآور اقساط و اعلان‌های درون‌پنلی.', graphic: 'default' },
-      { tab: 'audit', perm: 'audit:read', title: 'ممیزی و امنیت زنجیره', desc: 'کنترل تمامیت زنجیره SHA-256، ماتریس ASVS/STRIDE و ابطال نشست‌های فعال.', graphic: 'shield' },
+      { tab: 'sessions_admin', perm: 'sessions:read', title: 'مدیریت نشست‌ها', desc: 'مشاهده دستگاه‌های فعال کل سامانه، ابطال نشست یک کاربر یا بستن سایر نشست‌ها.', graphic: 'shield' },
+      { tab: 'audit', perm: 'audit:read', title: 'ممیزی و امنیت زنجیره', desc: 'کنترل تمامیت زنجیره SHA-256 و ماتریس ASVS/STRIDE.', graphic: 'shield' },
     ];
     const filtered = rawSteps.filter((s) => !s.perm || perms.has(s.perm));
     return {

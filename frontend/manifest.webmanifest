@@ -1,0 +1,17 @@
+{
+  "name": "سامانه اعتبار و خدمات رفاهی رسا",
+  "short_name": "اعتبار رسا",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f9f8",
+  "theme_color": "#0d9488",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -41,6 +41,7 @@ const ADMIN_TABS = [
   { id: 'support_admin', label: 'پشتیبانی و پایگاه دانش', icon: 'chat', perm: 'support:manage' },
   { id: 'calendar_admin', label: 'تقویم، مناسبت‌ها و احادیث', icon: 'calendar', perm: 'support:manage' },
   { id: 'rbac_admin', label: 'نقش‌ها و کاربران', icon: 'key', perm: 'roles:manage' },
+  { id: 'sessions_admin', label: 'مدیریت نشست‌ها', icon: 'monitor', perm: 'sessions:read' },
   { id: 'audit', label: 'ممیزی و امنیت', icon: 'shield', perm: 'audit:read' },
 ];
 
@@ -78,7 +79,7 @@ const ADMIN_MENU_GROUPS = [
     id: 'grp_security',
     label: 'امنیت و دسترسی',
     icon: 'shield',
-    items: ['rbac_admin', 'audit'],
+    items: ['rbac_admin', 'sessions_admin', 'audit'],
   },
 ];
 
@@ -152,6 +153,7 @@ export function renderAdminPortal(state) {
   else if (activeTab === 'support_admin') body = renderSupportAdmin(state);
   else if (activeTab === 'calendar_admin') body = renderCalendarAdmin(state);
   else if (activeTab === 'rbac_admin') body = renderRbacAdmin(state);
+  else if (activeTab === 'sessions_admin') body = renderSessionsAdmin(state, perms);
   else if (activeTab === 'audit') body = renderAudit(state, perms);
 
   return `
@@ -217,6 +219,9 @@ export function renderAdminPortal(state) {
             ` : ''}
             ${activeTab === 'payroll' && perms.has('payroll:export') ? `
               <a class="btn btn-outline" href="/api/v1/admin/payroll/export">${icon('download', 'icon-sm')} خروجی لیست کسر</a>
+            ` : ''}
+            ${activeTab === 'sessions_admin' && perms.has('sessions:revoke') ? `
+              <button type="button" class="btn btn-soft-danger" data-action="revoke-admin-other-sessions">${icon('logout', 'icon-sm')} ابطال سایر نشست‌ها</button>
             ` : ''}
             ${activeTab === 'audit' && perms.has('audit:verify') ? `
               <button type="button" class="btn btn-primary" data-action="verify-audit-chain">${icon('shield', 'icon-sm')} بررسی تمامیت زنجیره</button>
@@ -729,6 +734,73 @@ function renderFinancialAppendix(state, perms) {
                   </tr>
                 `;
               }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderSessionsAdmin(state, perms) {
+  const all = state.adminSessions || [];
+  const flt = state.adminSessionsFilter || 'all';
+  const rows = all.filter((s) => flt === 'all' || s.principal_type === flt);
+  const adminCnt = all.filter((s) => s.principal_type === 'admin').length;
+  const empCnt = all.filter((s) => s.principal_type === 'employee').length;
+  const canRevoke = perms.has('sessions:revoke');
+
+  return `
+    <div class="stack">
+      <div class="grid-3">
+        <div class="kpi-card">
+          <div class="kpi-label">کل نشست‌های فعال</div>
+          <div class="kpi-value text-primary">${toFa(all.length)} نشست</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">نشست‌های مدیریتی</div>
+          <div class="kpi-value">${toFa(adminCnt)} نشست</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">نشست‌های کارکنان</div>
+          <div class="kpi-value text-success">${toFa(empCnt)} نشست</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div class="pills">
+            <button type="button" class="pill ${flt === 'all' ? 'active' : ''}" data-action="admin-sessions-filter" data-filter="all">همه (${toFa(all.length)})</button>
+            <button type="button" class="pill ${flt === 'admin' ? 'active' : ''}" data-action="admin-sessions-filter" data-filter="admin">مدیران (${toFa(adminCnt)})</button>
+            <button type="button" class="pill ${flt === 'employee' ? 'active' : ''}" data-action="admin-sessions-filter" data-filter="employee">کارکنان (${toFa(empCnt)})</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline" data-action="admin-tab" data-tab="sessions_admin">${icon('refresh', 'icon-sm')} به‌روزرسانی</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>کاربر / نقش</th><th>شناسه نشست</th><th>آدرس IP</th><th>مرورگر / دستگاه</th><th>آخرین فعالیت</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+              ${rows.map((s) => `
+                <tr>
+                  <td>
+                    <div class="fw-700 text-xs">${escapeHtml(s.display_name || s.principal_id)}</div>
+                    <div class="text-xs text-muted">${escapeHtml(ROLE_LABELS[s.role] || s.role)} · <span class="mono">${escapeHtml(s.principal_id)}</span></div>
+                  </td>
+                  <td class="mono text-xs">${escapeHtml(s.id)}</td>
+                  <td class="mono text-xs">${escapeHtml(s.ip_address)}</td>
+                  <td class="text-xs text-muted truncate" style="max-width:200px;">${escapeHtml(s.user_agent)}</td>
+                  <td class="text-xs text-muted">${formatDateTimeFa(s.last_seen_at)}</td>
+                  <td>${s.current ? badge('نشست فعلی', 'badge-success') : badge(s.principal_type === 'admin' ? 'مدیر' : 'کارمند', s.principal_type === 'admin' ? 'badge-primary' : 'badge-info')}</td>
+                  <td>
+                    ${!canRevoke || s.current ? '<span class="text-xs text-muted">—</span>' : `
+                      <div class="table-actions">
+                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="revoke-admin-session" data-id="${escapeHtml(s.id)}">ابطال</button>
+                        <button type="button" class="btn btn-sm btn-outline" data-action="revoke-admin-user-sessions" data-ptype="${escapeHtml(s.principal_type)}" data-pid="${escapeHtml(s.principal_id)}">همه کاربر</button>
+                      </div>
+                    `}
+                  </td>
+                </tr>
+              `).join('') || '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;">نشست فعالی یافت نشد.</td></tr>'}
             </tbody>
           </table>
         </div>

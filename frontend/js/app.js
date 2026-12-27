@@ -132,6 +132,7 @@ const state = {
   adminAuditFilter: 'all',
   adminSecurityControls: [],
   adminSessions: [],
+  adminSessionsFilter: 'all',
   auditVerifyResult: null,
 
   smsSubTab: 'gateway',
@@ -498,6 +499,9 @@ async function loadAdminTab(tab) {
       state.calendarData = await apiRequest('GET', '/api/v1/admin/calendar');
     } else if (chosen === 'rbac_admin') {
       state.rbacData = await apiRequest('GET', '/api/v1/admin/roles');
+    } else if (chosen === 'sessions_admin') {
+      const ss = await apiRequest('GET', '/api/v1/admin/sessions');
+      state.adminSessions = ss.sessions || [];
     } else if (chosen === 'audit') {
       const a = await apiRequest('GET', `/api/v1/admin/audit?level=${encodeURIComponent(state.adminAuditFilter)}`);
       state.adminAudit = a.logs || [];
@@ -860,7 +864,11 @@ document.addEventListener('click', async (ev) => {
       const res = await apiRequest('POST', `/api/v1/employee/aliases/${encodeURIComponent(btn.dataset.providerId)}/rotate`);
       toast(`شناسه جدید: ${res.new_alias_id}`); await loadEmployeeData();
     } else if (a === 'reload-emp-sessions') await loadEmployeeData();
-    else if (a === 'revoke-emp-session') {
+    else if (a === 'revoke-emp-other-sessions') {
+      const res = await apiRequest('POST', '/api/v1/employee/sessions/revoke-others', {});
+      toast(`${toFa(res.revoked_count || 0)} نشست دیگر ابطال شد.`);
+      await loadEmployeeData();
+    } else if (a === 'revoke-emp-session') {
       await apiRequest('POST', `/api/v1/employee/sessions/${encodeURIComponent(btn.dataset.id)}/revoke`);
       toast('نشست باطل شد.'); await loadEmployeeData();
     }
@@ -1057,9 +1065,23 @@ document.addEventListener('click', async (ev) => {
       state.auditVerifyResult = await apiRequest('GET', '/api/v1/admin/audit/verify');
       toast(state.auditVerifyResult.valid ? 'زنجیره ممیزی سالم است.' : 'تغییر غیرمجاز شناسایی شد!', state.auditVerifyResult.valid ? 'success' : 'error');
       render();
+    } else if (a === 'admin-sessions-filter') {
+      state.adminSessionsFilter = btn.dataset.filter;
+      render();
+    } else if (a === 'revoke-admin-other-sessions') {
+      const res = await apiRequest('POST', '/api/v1/admin/sessions/revoke-others', {});
+      toast(`${toFa(res.revoked_count || 0)} نشست دیگر ابطال شد.`);
+      await loadAdminTab(state.adminTab === 'audit' ? 'audit' : 'sessions_admin');
+    } else if (a === 'revoke-admin-user-sessions') {
+      const res = await apiRequest('POST', '/api/v1/admin/sessions/revoke-user', {
+        principal_type: btn.dataset.ptype,
+        principal_id: btn.dataset.pid,
+      });
+      toast(`${toFa(res.revoked_count || 0)} نشست کاربر ابطال شد.`);
+      await loadAdminTab(state.adminTab === 'audit' ? 'audit' : 'sessions_admin');
     } else if (a === 'revoke-admin-session') {
       await apiRequest('POST', `/api/v1/admin/sessions/${encodeURIComponent(btn.dataset.id)}/revoke`);
-      toast('نشست باطل شد.'); await loadAdminTab('audit');
+      toast('نشست باطل شد.'); await loadAdminTab(state.adminTab === 'audit' ? 'audit' : 'sessions_admin');
     } else if (a === 'sb-tab') {
       state.sandboxTab = btn.dataset.tab;
       state.sidebarOpen = false;

@@ -467,7 +467,7 @@ def make_handler(app: RasaApplication):
                 return self._check_bucket(f"api:{ip}", app.settings.rate_limit_default_per_min, 60)
             return True
 
-        def _serve_static(self, req_path: str, query_str: str = "") -> None:
+        def _serve_static(self, req_path: str, query_str: str = "", head_only: bool = False) -> None:
             decoded = unquote(req_path or "/")
             if "\x00" in decoded or ".." in Path(decoded).parts:
                 self._send_json(403, {"error": "FORBIDDEN", "message": "مسیر غیرمجاز."})
@@ -523,7 +523,17 @@ def make_handler(app: RasaApplication):
             self.send_header("Content-Length", str(len(body)))
             self._apply_security_headers(is_api=False)
             self.end_headers()
-            self.wfile.write(body)
+            if not head_only:
+                self.wfile.write(body)
+
+        def do_HEAD(self) -> None:
+            parsed = urlparse(self.path)
+            if not parsed.path.startswith("/api/"):
+                self._serve_static(parsed.path, parsed.query, head_only=True)
+            else:
+                self.send_response(200)
+                self._apply_security_headers(is_api=True)
+                self.end_headers()
 
         def do_GET(self) -> None:
             self._dispatch("GET")

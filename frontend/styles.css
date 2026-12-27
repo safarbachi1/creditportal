@@ -925,6 +925,11 @@ html[data-theme="light"] .sidebar { background: #f4f7f7; }
   display: inline-flex; align-items: center; gap: 9px; min-width: 0; flex: 1;
 }
 .sb-item-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-divider {
+  height: 1px;
+  background: var(--row-sep);
+  margin: 2px 8px;
+}
 .sb-link {
   font-family: var(--font); font-size: 13px; font-weight: 500;
   width: 100%; text-align: right; border: none; background: transparent;

@@ -50,30 +50,37 @@ export function getAllowedAdminTabs(user) {
   return ADMIN_TABS.filter((t) => perms.has(t.perm));
 }
 
+const ADMIN_PINNED_TABS = [
+  'employees',
+  'reconciliation',
+  'support_admin',
+  'reports',
+];
+
 const ADMIN_MENU_GROUPS = [
   {
     id: 'grp_hr_credit',
     label: 'پرسنل و سیاست اعتبار',
     icon: 'users',
-    items: ['org_chart', 'employees', 'policies'],
+    items: ['org_chart', 'policies'],
   },
   {
     id: 'grp_finance',
     label: 'امور مالی و تسویه',
     icon: 'bank',
-    items: ['ledger', 'reconciliation', 'payroll', 'financial_appendix'],
+    items: ['ledger', 'payroll', 'financial_appendix'],
   },
   {
     id: 'grp_providers',
-    label: 'تامین‌کنندگان و گزارش‌ها',
+    label: 'تامین‌کنندگان',
     icon: 'plug',
-    items: ['providers_api', 'reports'],
+    items: ['providers_api'],
   },
   {
     id: 'grp_comms',
-    label: 'ارتباطات و پشتیبانی',
+    label: 'اطلاع‌رسانی و تقویم',
     icon: 'sms',
-    items: ['sms_notifications', 'email_marketing', 'support_admin', 'calendar_admin'],
+    items: ['sms_notifications', 'email_marketing', 'calendar_admin'],
   },
   {
     id: 'grp_security',
@@ -99,18 +106,40 @@ export function renderAdminPortal(state) {
   const bHtml = (n) => (n > 0 ? `<span class="sb-badge tnum">${toFa(n)}</span>` : '');
 
   const dashboardItem = tabById.get('dashboard');
+  const pinnedItems = ADMIN_PINNED_TABS.map((id) => tabById.get(id)).filter(Boolean);
+  const hasTopCard = Boolean(dashboardItem || pinnedItems.length);
   const navHtml = `
-    ${dashboardItem ? `
+    ${hasTopCard ? `
       <div class="sb-card">
-        <button type="button" class="sb-link ${activeTab === 'dashboard' ? 'active' : ''} ${guideHighlightTab === 'dashboard' ? 'guide-spotlight' : ''}" data-action="admin-tab" data-tab="dashboard">
-          <span class="sb-item-main">${icon('home')} <span>${escapeHtml(dashboardItem.label)}</span></span>
-          ${bHtml(badges.dashboard || 0)}
-        </button>
+        ${dashboardItem ? `
+          <button type="button" class="sb-link ${activeTab === 'dashboard' ? 'active' : ''} ${guideHighlightTab === 'dashboard' ? 'guide-spotlight' : ''}" data-action="admin-tab" data-tab="dashboard">
+            <span class="sb-item-main">${icon('home')} <span>${escapeHtml(dashboardItem.label)}</span></span>
+            ${bHtml(badges.dashboard || 0)}
+          </button>
+        ` : ''}
+        ${dashboardItem && pinnedItems.length ? `<div class="sb-divider" role="separator"></div>` : ''}
+        ${pinnedItems.map((t) => `
+          <button type="button" class="sb-link ${activeTab === t.id ? 'active' : ''} ${guideHighlightTab === t.id ? 'guide-spotlight' : ''}" data-action="admin-tab" data-tab="${t.id}">
+            <span class="sb-item-main">${icon(t.icon)} <span>${escapeHtml(t.label)}</span></span>
+            ${bHtml(badges[t.id] || 0)}
+          </button>
+        `).join('')}
       </div>
     ` : ''}
     ${ADMIN_MENU_GROUPS.map((grp) => {
       const children = grp.items.map((id) => tabById.get(id)).filter(Boolean);
       if (!children.length) return '';
+      if (children.length === 1) {
+        const only = children[0];
+        return `
+          <div class="sb-card">
+            <button type="button" class="sb-link ${activeTab === only.id ? 'active' : ''} ${guideHighlightTab === only.id ? 'guide-spotlight' : ''}" data-action="admin-tab" data-tab="${only.id}">
+              <span class="sb-item-main">${icon(only.icon)} <span>${escapeHtml(only.label)}</span></span>
+              ${bHtml(badges[only.id] || 0)}
+            </button>
+          </div>
+        `;
+      }
       const hasActive = children.some((c) => c.id === activeTab);
       const hasGuideTarget = children.some((c) => c.id === guideHighlightTab);
       const isOpen = hasGuideTarget || (openGroups[grp.id] !== undefined ? openGroups[grp.id] : hasActive);

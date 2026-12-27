@@ -1,0 +1,843 @@
+// Organization Admin Console views (9 RBAC-scoped modules).
+
+import { icon } from './icons.js';
+import {
+  badge,
+  EMP_STATUS_MAP,
+  escapeHtml,
+  formatDateTimeFa,
+  formatExactToman,
+  formatToman,
+  LEDGER_ACTION_MAP,
+  MISMATCH_LABELS,
+  RECON_STATUS_MAP,
+  ROLE_LABELS,
+  toFa,
+} from './utils.js';
+import {
+  renderCalendarAdmin,
+  renderEmailMarketing,
+  renderOrgChartAdmin,
+  renderRbacAdmin,
+  renderReportsCenter,
+  renderSmsNotifications,
+  renderSupportAdmin,
+} from './views_admin_ext.js';
+
+const ADMIN_TABS = [
+  { id: 'dashboard', label: 'داشبورد مدیریتی', icon: 'dashboard', perm: 'dashboard:read' },
+  { id: 'org_chart', label: 'چارت سازمانی', icon: 'building', perm: 'employees:read' },
+  { id: 'employees', label: 'کارکنان و عضویت', icon: 'users', perm: 'employees:read' },
+  { id: 'policies', label: 'سیاست‌های اعتبار', icon: 'sliders', perm: 'policies:read' },
+  { id: 'ledger', label: 'دفتر مرکزی اعتبار', icon: 'book', perm: 'ledger:read' },
+  { id: 'providers_api', label: 'تامین‌کنندگان', icon: 'plug', perm: 'providers:read' },
+  { id: 'reconciliation', label: 'تطبیق مالی و مغایرت‌ها', icon: 'compare', perm: 'reconciliation:read' },
+  { id: 'payroll', label: 'کسر از حقوق و تسویه', icon: 'calendar', perm: 'payroll:read' },
+  { id: 'financial_appendix', label: 'اقلام بودجه و تعهد مالی', icon: 'file', perm: 'financial_appendix:read' },
+  { id: 'reports', label: 'گزارشات جامع', icon: 'barChart', perm: 'reports:read' },
+  { id: 'sms_notifications', label: 'پیامک، یادآور و اعلان‌ها', icon: 'sms', perm: 'sms:manage' },
+  { id: 'email_marketing', label: 'ایمیل و کمپین‌ها', icon: 'mail', perm: 'email:manage' },
+  { id: 'support_admin', label: 'پشتیبانی و پایگاه دانش', icon: 'chat', perm: 'support:manage' },
+  { id: 'calendar_admin', label: 'تقویم، مناسبت‌ها و احادیث', icon: 'calendar', perm: 'support:manage' },
+  { id: 'rbac_admin', label: 'نقش‌ها و کاربران', icon: 'key', perm: 'roles:manage' },
+  { id: 'audit', label: 'ممیزی و امنیت', icon: 'shield', perm: 'audit:read' },
+];
+
+export function getAllowedAdminTabs(user) {
+  const perms = new Set(user?.permissions || []);
+  return ADMIN_TABS.filter((t) => perms.has(t.perm));
+}
+
+const ADMIN_MENU_GROUPS = [
+  {
+    id: 'grp_hr_credit',
+    label: 'پرسنل و سیاست اعتبار',
+    icon: 'users',
+    items: ['org_chart', 'employees', 'policies'],
+  },
+  {
+    id: 'grp_finance',
+    label: 'امور مالی و تسویه',
+    icon: 'bank',
+    items: ['ledger', 'reconciliation', 'payroll', 'financial_appendix'],
+  },
+  {
+    id: 'grp_providers',
+    label: 'تامین‌کنندگان و گزارش‌ها',
+    icon: 'plug',
+    items: ['providers_api', 'reports'],
+  },
+  {
+    id: 'grp_comms',
+    label: 'ارتباطات و پشتیبانی',
+    icon: 'sms',
+    items: ['sms_notifications', 'email_marketing', 'support_admin', 'calendar_admin'],
+  },
+  {
+    id: 'grp_security',
+    label: 'امنیت و دسترسی',
+    icon: 'shield',
+    items: ['rbac_admin', 'audit'],
+  },
+];
+
+export function renderAdminPortal(state) {
+  const user = state.user;
+  const visibleTabs = getAllowedAdminTabs(user);
+  const tabById = new Map(visibleTabs.map((t) => [t.id, t]));
+  const activeTab = tabById.has(state.adminTab)
+    ? state.adminTab
+    : (visibleTabs[0]?.id || 'dashboard');
+  state.adminTab = activeTab;
+  const activeMeta = tabById.get(activeTab) || ADMIN_TABS[0];
+  const perms = new Set(user?.permissions || []);
+  const openGroups = state.openAdminGroups || {};
+
+  const dashboardItem = tabById.get('dashboard');
+  const navHtml = `
+    ${dashboardItem ? `
+      <button type="button" class="sb-link ${activeTab === 'dashboard' ? 'active' : ''}" data-action="admin-tab" data-tab="dashboard">
+        ${icon(dashboardItem.icon)} <span>${escapeHtml(dashboardItem.label)}</span>
+      </button>
+    ` : ''}
+    ${ADMIN_MENU_GROUPS.map((grp) => {
+      const children = grp.items.map((id) => tabById.get(id)).filter(Boolean);
+      if (!children.length) return '';
+      const hasActive = children.some((c) => c.id === activeTab);
+      const isOpen = openGroups[grp.id] !== undefined ? openGroups[grp.id] : hasActive;
+      return `
+        <div class="sb-group ${isOpen ? 'open' : ''} ${hasActive ? 'has-active' : ''}">
+          <button type="button" class="sb-group-btn" data-action="toggle-admin-group" data-group="${grp.id}" aria-expanded="${isOpen ? 'true' : 'false'}">
+            <span class="sb-group-label">${icon(grp.icon)} <span>${escapeHtml(grp.label)}</span></span>
+            ${icon('chevronDown', 'sb-chevron')}
+          </button>
+          <div class="sb-subnav">
+            ${children.map((t) => `
+              <button type="button" class="sb-sublink ${activeTab === t.id ? 'active' : ''}" data-action="admin-tab" data-tab="${t.id}">
+                ${icon(t.icon, 'icon-sm')} <span>${escapeHtml(t.label)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }).join('')}
+  `;
+
+  let body = '';
+  if (activeTab === 'dashboard') body = renderDashboard(state);
+  else if (activeTab === 'org_chart') body = renderOrgChartAdmin(state);
+  else if (activeTab === 'employees') body = renderEmployees(state, perms);
+  else if (activeTab === 'policies') body = renderPolicies(state, perms);
+  else if (activeTab === 'ledger') body = renderLedger(state);
+  else if (activeTab === 'providers_api') body = renderProviders(state, perms);
+  else if (activeTab === 'reconciliation') body = renderReconciliation(state, perms);
+  else if (activeTab === 'payroll') body = renderPayroll(state, perms);
+  else if (activeTab === 'financial_appendix') body = renderFinancialAppendix(state, perms);
+  else if (activeTab === 'reports') body = renderReportsCenter(state);
+  else if (activeTab === 'sms_notifications') body = renderSmsNotifications(state);
+  else if (activeTab === 'email_marketing') body = renderEmailMarketing(state);
+  else if (activeTab === 'support_admin') body = renderSupportAdmin(state);
+  else if (activeTab === 'calendar_admin') body = renderCalendarAdmin(state);
+  else if (activeTab === 'rbac_admin') body = renderRbacAdmin(state);
+  else if (activeTab === 'audit') body = renderAudit(state, perms);
+
+  return `
+    <div class="workspace">
+      ${state.sidebarOpen ? `<div class="sidebar-backdrop" data-action="toggle-sidebar"></div>` : ''}
+      <aside class="sidebar ${state.sidebarOpen ? 'open' : ''}">
+        <div>
+          <div class="sb-profile">
+            <div class="avatar">${icon('building')}</div>
+            <div style="min-width:0;flex:1;">
+              <div class="fw-700 truncate">${escapeHtml(user?.full_name || 'مدیر سامانه')}</div>
+              <div class="text-xs text-primary truncate">${escapeHtml(ROLE_LABELS[user?.role] || user?.role)}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline mobile-menu-btn" data-action="toggle-sidebar">${icon('x', 'icon-sm')}</button>
+          </div>
+          <nav class="sb-nav" style="margin-top:12px;">
+            ${navHtml}
+          </nav>
+        </div>
+
+        <div class="sb-foot">
+          <button type="button" class="sb-foot-link" data-action="nav" data-portal="landing">
+            ${icon('globe', 'icon-sm')} <span>نمایش درگاه عمومی</span>
+          </button>
+          <button type="button" class="sb-foot-link sb-foot-logout" data-action="logout">
+            ${icon('logout', 'icon-sm')} <span>خروج از حساب کاربری</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <div class="page-header">
+          <div class="row">
+            <button type="button" class="btn btn-outline btn-sm mobile-menu-btn" data-action="toggle-sidebar">${icon('menu')}</button>
+            <div>
+              <h1 class="page-title">${escapeHtml(activeMeta.label)}</h1>
+              <p class="page-sub">نقش فعال: <strong>${escapeHtml(ROLE_LABELS[user?.role] || '')}</strong> · واحد ${escapeHtml(user?.department || '')}</p>
+            </div>
+          </div>
+          <div class="row" style="flex-wrap:wrap;">
+            ${activeTab === 'org_chart' && perms.has('employees:edit') ? `
+              <button type="button" class="btn btn-primary" data-action="open-org-unit-modal">${icon('plus', 'icon-sm')} افزودن واحد سازمانی</button>
+            ` : ''}
+            ${activeTab === 'employees' ? `
+              <a class="btn btn-outline" href="/api/v1/admin/employees/export">${icon('download', 'icon-sm')} خروجی CSV</a>
+              ${perms.has('employees:create') ? `<button type="button" class="btn btn-primary" data-action="open-add-emp-modal">${icon('plus', 'icon-sm')} ثبت کارمند</button>` : ''}
+            ` : ''}
+            ${activeTab === 'policies' && perms.has('policies:write') ? `
+              <button type="button" class="btn btn-primary" data-action="open-new-policy-modal">${icon('plus', 'icon-sm')} سیاست جدید</button>
+            ` : ''}
+            ${activeTab === 'ledger' ? `
+              <a class="btn btn-outline" href="/api/v1/admin/ledger/export">${icon('download', 'icon-sm')} خروجی CSV</a>
+            ` : ''}
+            ${activeTab === 'providers_api' && perms.has('providers:manage') ? `
+              <button type="button" class="btn btn-primary" data-action="open-add-provider-modal">${icon('plus', 'icon-sm')} افزودن تامین‌کننده</button>
+            ` : ''}
+            ${activeTab === 'reconciliation' ? `
+              ${perms.has('reconciliation:write') ? `<button type="button" class="btn btn-primary" data-action="open-new-recon-modal">${icon('plus', 'icon-sm')} ثبت مغایرت</button>` : ''}
+              ${perms.has('reconciliation:export') ? `<a class="btn btn-success" href="/api/v1/admin/reconciliations/export">${icon('download', 'icon-sm')} خروجی CSV</a>` : ''}
+            ` : ''}
+            ${activeTab === 'financial_appendix' && perms.has('financial_appendix:write') ? `
+              <button type="button" class="btn btn-primary" data-action="open-new-appendix-modal">${icon('plus', 'icon-sm')} افزودن قلم مالی</button>
+            ` : ''}
+            ${activeTab === 'payroll' && perms.has('payroll:export') ? `
+              <a class="btn btn-outline" href="/api/v1/admin/payroll/export">${icon('download', 'icon-sm')} خروجی لیست کسر</a>
+            ` : ''}
+            ${activeTab === 'audit' && perms.has('audit:verify') ? `
+              <button type="button" class="btn btn-primary" data-action="verify-audit-chain">${icon('shield', 'icon-sm')} بررسی تمامیت زنجیره</button>
+            ` : ''}
+          </div>
+        </div>
+        ${body}
+      </main>
+    </div>
+  `;
+}
+
+function renderDashboard(state) {
+  const d = state.adminDashboard;
+  if (!d) return `<div class="card card-pad">در حال بارگذاری شاخص‌ها...</div>`;
+  const t = d.totals;
+  const k = d.kpis;
+  const utilPct = t.allocated_toman > 0 ? Math.round(((t.used_toman + t.reserved_toman) / t.allocated_toman) * 100) : 0;
+
+  return `
+    <div class="grid-4">
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">کل اعتبار تخصیص‌یافته</span><span class="kpi-icon" style="background:#eef2ff;color:#3730a3;">${icon('bank')}</span></div>
+        <div class="kpi-value">${formatToman(t.allocated_toman)}</div>
+        <div class="kpi-meta tnum">مانده قابل استفاده: ${formatToman(t.available_toman)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">مصرف و رزرو ثبت‌شده</span><span class="kpi-icon" style="background:#f0f9ff;color:#0369a1;">${icon('activity')}</span></div>
+        <div class="kpi-value">${formatToman(t.used_toman + t.reserved_toman)}</div>
+        <div class="kpi-meta tnum">${toFa(utilPct)}٪ از کل سقف تخصیص‌یافته</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">مغایرت‌های باز مالی</span><span class="kpi-icon" style="background:#fffbeb;color:#b45309;">${icon('compare')}</span></div>
+        <div class="kpi-value ${t.open_reconciliations > 0 ? 'text-warning' : 'text-success'}">${toFa(t.open_reconciliations)} مورد</div>
+        <div class="kpi-meta tnum">میانگین زمان رسیدگی: ${toFa(k.avg_dispute_resolution_hours)} ساعت</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-label">نرخ موفقیت استعلام شناسه</span><span class="kpi-icon" style="background:#ecfdf5;color:#047857;">${icon('shield')}</span></div>
+        <div class="kpi-value text-success">${toFa(k.id_inquiry_success_rate_pct)}٪</div>
+        <div class="kpi-meta tnum">تراکنش‌های ثبت‌شده: ${toFa(t.total_transactions)} مورد</div>
+      </div>
+    </div>
+
+    <div class="grid-12">
+      <div class="col-span-8">
+        <div class="card card-pad">
+          <h3 class="card-title">روند ماهانه مصرف اعتبار به تفکیک تامین‌کننده</h3>
+          <p class="card-subtitle" style="margin-bottom:14px;">ارقام به میلیون تومان — نیم‌سال دوم ۱۴۰۵</p>
+          <div class="chart-box"><canvas id="chartMonthly"></canvas></div>
+        </div>
+      </div>
+      <div class="col-span-4">
+        <div class="card card-pad">
+          <h3 class="card-title">سهم مصرف و رزرو تامین‌کنندگان</h3>
+          <p class="card-subtitle" style="margin-bottom:14px;">توزیع فعلی تعهدات در دفتر مرکزی</p>
+          <div class="chart-box"><canvas id="chartProviderShare"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-pad">
+      <h3 class="card-title" style="margin-bottom:14px;">شاخص‌های عملکرد سامانه</h3>
+      <div class="grid-4 tnum">
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">دقت اطلاعات مالی (تطبیق)</div>
+          <div class="fw-800 text-success" style="font-size:18px;margin-top:4px;">${toFa(k.financial_accuracy_pct)}٪</div>
+        </div>
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">میانگین زمان فعال‌سازی</div>
+          <div class="fw-800 text-primary" style="font-size:18px;margin-top:4px;">${toFa(k.avg_activation_minutes)} دقیقه</div>
+        </div>
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">کامل بودن برنامه اقساط</div>
+          <div class="fw-800" style="font-size:18px;margin-top:4px;">${toFa(k.installment_completeness_pct)}٪</div>
+        </div>
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">رخداد افشای داده</div>
+          <div class="fw-800 text-success" style="font-size:18px;margin-top:4px;">${toFa(k.security_data_leak_incidents)} مورد</div>
+        </div>
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">درخواست تکراری مسدودشده</div>
+          <div class="fw-800 text-warning" style="font-size:18px;margin-top:4px;">${toFa(k.blocked_duplicate_requests)} مورد</div>
+        </div>
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">کارکنان فعال</div>
+          <div class="fw-800" style="font-size:18px;margin-top:4px;">${toFa(d.employee_counts.active || 0)} نفر</div>
+        </div>
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">در انتظار احراز عضویت</div>
+          <div class="fw-800 text-warning" style="font-size:18px;margin-top:4px;">${toFa(d.employee_counts.pending || 0)} نفر</div>
+        </div>
+        <div style="padding:13px;border-radius:11px;background:var(--surface-alt);border:1px solid var(--border);">
+          <div class="text-xs text-muted">رخدادهای امنیتی مسدودشده</div>
+          <div class="fw-800 text-danger" style="font-size:18px;margin-top:4px;">${toFa(k.security_events_logged)} مورد</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderEmployees(state, perms) {
+  const rows = state.adminEmployees || [];
+  const f = state.adminEmpStatus || 'all';
+  return `
+    <div class="card">
+      <div class="toolbar">
+        <div class="pills">
+          ${[
+            { id: 'all', label: 'همه' },
+            { id: 'active', label: 'فعال' },
+            { id: 'pending', label: 'در انتظار احراز' },
+            { id: 'suspended', label: 'تعلیق‌شده' },
+            { id: 'exited', label: 'خارج‌شده' },
+          ].map((s) => `
+            <button type="button" class="pill ${f === s.id ? 'active' : ''}" data-action="admin-emp-filter" data-status="${s.id}">${s.label}</button>
+          `).join('')}
+        </div>
+        <span class="text-xs text-muted tnum">تعداد: ${toFa(rows.length)} کارمند</span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>کارمند و واحد</th>
+              <th>کد ملی / موبایل (ماسک)</th>
+              <th>شناسه ۱۶ رقمی رسا</th>
+              <th>سقف / مانده</th>
+              <th>بدهی</th>
+              <th>وضعیت</th>
+              <th>عملیات</th>
+            </tr>
+          </thead>
+          <tbody class="tnum">
+            ${rows.map((e) => {
+              const st = EMP_STATUS_MAP[e.status] || { label: e.status, cls: 'badge-neutral' };
+              return `
+                <tr>
+                  <td>
+                    <div class="fw-700">${escapeHtml(e.full_name)}</div>
+                    <div class="text-xs text-muted">${escapeHtml(e.department)} · ${escapeHtml(e.policy_name)}</div>
+                  </td>
+                  <td class="mono text-xs">
+                    <div>${escapeHtml(e.national_id_masked)}</div>
+                    <div class="text-muted">${escapeHtml(e.mobile_masked)}</div>
+                  </td>
+                  <td class="mono text-xs">${escapeHtml(e.rasa_id)}</td>
+                  <td>
+                    <div class="fw-700">${formatToman(e.total_limit_toman)}</div>
+                    <div class="text-xs text-success">مانده: ${formatToman(e.available_toman)}</div>
+                  </td>
+                  <td class="text-sm">${formatToman(e.debt_toman)}</td>
+                  <td>${badge(st.label, st.cls)}</td>
+                  <td>
+                    <div class="table-actions">
+                      ${e.status === 'pending' && perms.has('employees:approve') ? `
+                        <button type="button" class="btn btn-sm btn-success" data-action="emp-lifecycle" data-op="approve" data-id="${escapeHtml(e.id)}">تایید و صدور شناسه</button>
+                      ` : ''}
+                      ${perms.has('employees:allocate') && e.status !== 'exited' ? `
+                        <button type="button" class="btn btn-sm btn-soft-primary" data-action="open-alloc-modal" data-id="${escapeHtml(e.id)}">سهمیه‌بندی</button>
+                      ` : ''}
+                      ${e.status === 'active' && perms.has('employees:suspend') ? `
+                        <button type="button" class="btn btn-sm btn-soft-warn" data-action="emp-lifecycle" data-op="suspend" data-id="${escapeHtml(e.id)}">تعلیق</button>
+                      ` : ''}
+                      ${e.status === 'suspended' && perms.has('employees:reactivate') ? `
+                        <button type="button" class="btn btn-sm btn-outline" data-action="emp-lifecycle" data-op="reactivate" data-id="${escapeHtml(e.id)}">فعال‌سازی</button>
+                      ` : ''}
+                      ${(e.status === 'active' || e.status === 'suspended') && perms.has('employees:exit') ? `
+                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="emp-lifecycle" data-op="exit" data-id="${escapeHtml(e.id)}">خروج</button>
+                      ` : ''}
+                      ${perms.has('employees:edit') ? `
+                        <button type="button" class="btn btn-sm btn-outline" data-action="open-edit-emp-modal" data-id="${escapeHtml(e.id)}" title="ویرایش">${icon('edit', 'icon-sm')}</button>
+                      ` : ''}
+                      ${perms.has('employees:delete') && e.debt_toman === 0 && e.used_toman === 0 && e.reserved_toman === 0 ? `
+                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-emp" data-id="${escapeHtml(e.id)}" title="بایگانی">${icon('trash', 'icon-sm')}</button>
+                      ` : ''}
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('') || '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;">رکوردی یافت نشد.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderPolicies(state, perms) {
+  const rows = state.adminPolicies || [];
+  return `
+    <div class="stack">
+      <div class="grid-3">
+        ${rows.map((p) => `
+          <div class="card card-pad stack" style="justify-content:space-between;">
+            <div class="stack-sm">
+              <div class="row-between">
+                <span class="badge badge-primary mono">${escapeHtml(p.id)}</span>
+                <span class="text-xs text-muted tnum">${toFa(p.member_count || 0)} کارمند</span>
+              </div>
+              <h3 class="card-title">${escapeHtml(p.name)}</h3>
+              <div class="divider"></div>
+              <div class="row-between text-sm"><span class="text-muted">سقف اعتبار مصوب:</span><strong class="tnum">${formatToman(p.max_limit_toman)}</strong></div>
+              <div class="row-between text-sm"><span class="text-muted">مدت اعتبار:</span><strong class="tnum">${toFa(p.duration_months)} ماه</strong></div>
+              <div class="row-between text-sm"><span class="text-muted">شیوه تسویه:</span><strong>${p.settlement_mode === 'payroll_deduction' ? 'کسر از حقوق' : 'پرداخت مستقیم'}</strong></div>
+              <div class="row-between text-sm"><span class="text-muted">افزایش سقف با بازپرداخت:</span><strong>${p.repayment_increases_limit ? 'بله' : 'خیر'}</strong></div>
+              <div class="text-xs text-muted" style="margin-top:6px;">
+                مدل حقوقی: <strong style="color:var(--text);">${escapeHtml(p.legal_model)}</strong>
+              </div>
+            </div>
+            ${perms.has('policies:write') ? `
+              <div class="row" style="gap:6px;">
+                <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-action="open-policy-modal" data-id="${escapeHtml(p.id)}">ویرایش</button>
+                <button type="button" class="btn btn-soft-danger btn-sm" data-action="del-policy" data-id="${escapeHtml(p.id)}">${icon('trash', 'icon-sm')}</button>
+              </div>
+            ` : ''}
+          </div>
+        `).join('')}
+      </div>
+      <div class="card card-pad">
+        <h3 class="card-title" style="margin-bottom:10px;">قواعد اجباری هسته اعتبار (اعمال‌شده در سطح تراکنش پایگاه داده)</h3>
+        <div class="grid-2 text-sm">
+          <div class="banner banner-success">${icon('check', 'icon-sm')} <span>قید CHECK در پایگاه داده مانع از تجاوز مجموع مصرف و رزرو از سهمیه مصوب می‌شود.</span></div>
+          <div class="banner banner-success">${icon('check', 'icon-sm')} <span>رزرو اعتبار پیش از تایید نهایی خرید یا ارسال تیکت به تامین‌کننده انجام می‌گیرد.</span></div>
+          <div class="banner banner-success">${icon('check', 'icon-sm')} <span>آزادسازی مرجوعی تنها پس از رویداد معتبر تامین‌کننده با کنترل امضا و Idempotency مجاز است.</span></div>
+          <div class="banner banner-success">${icon('check', 'icon-sm')} <span>مجموع سهمیه‌های تارا، دیجی‌پی و نسیبا در کنترل سرور از سقف مصوب کارمند تجاوز نمی‌کند.</span></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderLedger(state) {
+  const rows = state.adminLedger || [];
+  const f = state.adminLedgerFilter || 'all';
+  return `
+    <div class="card">
+      <div class="toolbar">
+        <div class="pills">
+          ${['all', 'ALLOCATE', 'REALLOCATE', 'RESERVE', 'CAPTURE', 'RELEASE', 'REFUND', 'REVERSE', 'REPAYMENT'].map((a) => `
+            <button type="button" class="pill ${f === a ? 'active' : ''}" data-action="admin-ledger-filter" data-filter="${a}">
+              ${a === 'all' ? 'همه' : (LEDGER_ACTION_MAP[a]?.label || a)}
+            </button>
+          `).join('')}
+        </div>
+        <span class="badge badge-primary">سابقه غیرقابل‌ویرایش</span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>سند</th>
+              <th>زمان</th>
+              <th>کارمند</th>
+              <th>تامین‌کننده</th>
+              <th>عملیات</th>
+              <th>مبلغ</th>
+              <th>مانده سهم پس از ثبت</th>
+              <th>اقدام‌کننده / توضیح</th>
+            </tr>
+          </thead>
+          <tbody class="tnum">
+            ${rows.map((r) => {
+              const meta = LEDGER_ACTION_MAP[r.action] || { label: r.action, cls: 'badge-neutral' };
+              return `
+                <tr>
+                  <td class="mono text-xs">${escapeHtml(r.entry_id)}</td>
+                  <td class="text-xs text-muted">${formatDateTimeFa(r.created_at)}</td>
+                  <td class="fw-700">${escapeHtml(r.employee_name)}</td>
+                  <td>${escapeHtml(r.provider_name)}</td>
+                  <td>${badge(meta.label, meta.cls)}</td>
+                  <td class="fw-700">${formatExactToman(r.amount_toman)}</td>
+                  <td class="fw-700 text-success">${formatExactToman(r.share_available_after_toman)}</td>
+                  <td class="text-xs">
+                    <div class="mono text-muted">${escapeHtml(r.actor)}</div>
+                    <div>${escapeHtml(r.note)}</div>
+                  </td>
+                </tr>
+              `;
+            }).join('') || '<tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;">سندی یافت نشد.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderProviders(state, perms) {
+  const rows = state.adminProviders || [];
+  return `
+    <div class="grid-3">
+      ${rows.map((p) => `
+        <div class="card card-pad stack">
+          <div class="row-between">
+            <div class="row">
+              <div style="width:40px;height:40px;border-radius:11px;background:${escapeHtml(p.color_hex)};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;">
+                ${escapeHtml(p.code.slice(0, 2))}
+              </div>
+              <div>
+                <div class="fw-700">${escapeHtml(p.name)}</div>
+                <div class="text-xs mono text-muted">${escapeHtml(p.code)}</div>
+              </div>
+            </div>
+            ${badge(p.status === 'active' ? 'فعال' : 'پایلوت', p.status === 'active' ? 'badge-success' : 'badge-info')}
+          </div>
+          <div class="code-box" style="padding:9px 11px;font-size:11px;">${escapeHtml(p.base_url)}</div>
+          <div class="grid-3 tnum" style="background:var(--surface-alt);border-radius:10px;padding:10px;text-align:center;gap:6px;">
+            <div><div class="text-xs text-muted">آپتایم</div><div class="fw-700 text-success text-xs">${escapeHtml(p.uptime_pct)}</div></div>
+            <div><div class="text-xs text-muted">تاخیر</div><div class="fw-700 text-xs">${toFa(p.avg_latency_ms)} ms</div></div>
+            <div><div class="text-xs text-muted">کاربر فعال</div><div class="fw-700 text-primary text-xs">${toFa(p.active_users)}</div></div>
+          </div>
+          <div class="text-xs text-muted">
+            <div>احراز هویت: <strong class="mono">${escapeHtml(p.auth_scheme)}</strong></div>
+            <div style="margin-top:3px;">کارمزد: <strong class="tnum">${toFa((p.fee_bps / 100).toFixed(2))}٪</strong> · تحویل اجباری: <strong>${p.requires_delivery_confirm ? 'بله' : 'خیر'}</strong></div>
+          </div>
+          <div class="stack-sm">
+            ${(p.endpoints || []).map((ep) => `<div class="mono text-xs endpoint-chip" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:7px;padding:4px 8px;">${escapeHtml(ep)}</div>`).join('')}
+          </div>
+          ${perms.has('providers:manage') ? `
+            <div class="row" style="gap:6px;">
+              <button type="button" class="btn btn-sm btn-outline" style="flex:1;" data-action="edit-provider" data-id="${escapeHtml(p.id)}">ویرایش</button>
+              <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-provider" data-id="${escapeHtml(p.id)}">${icon('trash', 'icon-sm')}</button>
+            </div>
+          ` : ''}
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderReconciliation(state, perms) {
+  const rows = state.adminReconciliations || [];
+  const f = state.adminReconFilter || 'all';
+  return `
+    <div class="card">
+      <div class="toolbar">
+        <div class="pills">
+          ${[
+            { id: 'all', label: 'همه موارد' },
+            { id: 'open', label: 'مغایرت باز' },
+            { id: 'investigating', label: 'در حال بررسی' },
+            { id: 'resolved', label: 'تطبیق‌شده' },
+          ].map((s) => `
+            <button type="button" class="pill ${f === s.id ? 'active' : ''}" data-action="admin-recon-filter" data-status="${s.id}">${s.label}</button>
+          `).join('')}
+        </div>
+        <span class="text-xs text-muted">تطبیق روزانه دفتر مرکزی رسا با گزارش تامین‌کنندگان</span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>کد / تاریخ</th>
+              <th>تامین‌کننده / کارمند</th>
+              <th>نوع مغایرت</th>
+              <th>ثبت رسا</th>
+              <th>گزارش تامین‌کننده</th>
+              <th>اختلاف</th>
+              <th>وضعیت / علت</th>
+              <th>اقدام</th>
+            </tr>
+          </thead>
+          <tbody class="tnum">
+            ${rows.map((r) => {
+              const st = RECON_STATUS_MAP[r.status] || { label: r.status, cls: 'badge-neutral' };
+              return `
+                <tr>
+                  <td>
+                    <div class="mono text-xs fw-700">${escapeHtml(r.id)}</div>
+                    <div class="text-xs text-muted">${escapeHtml(r.recon_date)}</div>
+                  </td>
+                  <td>
+                    <div class="fw-700">${escapeHtml(r.provider_name)}</div>
+                    <div class="text-xs text-muted">${escapeHtml(r.employee_name || '—')} · ${escapeHtml(r.tx_id || '—')}</div>
+                  </td>
+                  <td class="text-xs">${escapeHtml(MISMATCH_LABELS[r.mismatch_type] || r.mismatch_type)}</td>
+                  <td>${formatExactToman(r.rasa_amount_toman)}</td>
+                  <td>${formatExactToman(r.provider_amount_toman)}</td>
+                  <td class="fw-700 ${r.diff_toman !== 0 ? 'text-danger' : 'text-success'}">${formatExactToman(Math.abs(r.diff_toman))}</td>
+                  <td>
+                    ${badge(st.label, st.cls)}
+                    <div class="text-xs text-muted" style="margin-top:3px;max-width:220px;">${escapeHtml(r.reason)}</div>
+                  </td>
+                  <td>
+                    <div class="table-actions">
+                      ${r.status !== 'resolved' && perms.has('reconciliation:write') ? `<button type="button" class="btn btn-sm btn-success" data-action="resolve-recon" data-id="${escapeHtml(r.id)}">بستن</button>` : ''}
+                      ${perms.has('reconciliation:write') ? `<button type="button" class="btn btn-sm btn-soft-danger" data-action="del-recon" data-id="${escapeHtml(r.id)}">${icon('trash', 'icon-sm')}</button>` : ''}
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('') || '<tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;">موردی یافت نشد.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderPayroll(state, perms) {
+  const data = state.adminPayroll;
+  if (!data) return `<div class="card card-pad">در حال بارگذاری...</div>`;
+  return `
+    <div class="stack">
+      <div class="grid-3">
+        <div class="kpi-card">
+          <div class="kpi-label">مجموع اقساط آماده کسر از حقوق</div>
+          <div class="kpi-value text-primary">${formatExactToman(data.pending_total_toman)}</div>
+          <div class="kpi-meta tnum">${toFa(data.pending_installments.length)} قسط سررسیدنشده</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">بسته‌های تسویه‌شده</div>
+          <div class="kpi-value text-success">${toFa(data.batches.length)} بسته</div>
+          <div class="kpi-meta">ثبت‌شده در دفتر مرکزی (REPAYMENT)</div>
+        </div>
+        <div class="kpi-card" style="justify-content:center;">
+          ${perms.has('payroll:settle') && data.pending_installments.length > 0 ? `
+            <button type="button" class="btn btn-success btn-full" data-action="settle-payroll">
+              ${icon('check', 'icon-sm')} ثبت تسویه گروهی کسر از حقوق
+            </button>
+          ` : '<span class="text-sm text-muted">قسط آماده‌ای برای تسویه گروهی نیست.</span>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">اقساط جاری (مدل کسر از حقوق)</h3></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>شناسه قسط</th><th>کارمند</th><th>واحد</th><th>تامین‌کننده</th><th>شماره قسط</th><th>مبلغ</th><th>سررسید</th></tr>
+            </thead>
+            <tbody class="tnum">
+              ${data.pending_installments.map((i) => `
+                <tr>
+                  <td class="mono text-xs">${escapeHtml(i.id)}</td>
+                  <td class="fw-700">${escapeHtml(i.employee_name)}</td>
+                  <td class="text-xs text-muted">${escapeHtml(i.department)}</td>
+                  <td>${escapeHtml(i.provider_name)}</td>
+                  <td>${toFa(i.installment_no)} / ${toFa(i.installment_total)}</td>
+                  <td class="fw-700">${formatExactToman(i.amount_toman)}</td>
+                  <td>${escapeHtml(i.due_date)}</td>
+                </tr>
+              `).join('') || '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;">قسط سررسیدنشده‌ای وجود ندارد.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">سوابق بسته‌های تسویه‌شده</h3></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>کد بسته</th><th>دوره</th><th>تعداد اقساط</th><th>جمع مبلغ</th><th>تاییدکننده</th><th>تاریخ تسویه</th></tr></thead>
+            <tbody class="tnum">
+              ${data.batches.map((b) => `
+                <tr>
+                  <td class="mono text-xs fw-700">${escapeHtml(b.id)}</td>
+                  <td>${escapeHtml(b.period_label)}</td>
+                  <td>${toFa(b.installment_count)}</td>
+                  <td class="fw-700 text-success">${formatExactToman(b.total_amount_toman)}</td>
+                  <td class="text-xs">${escapeHtml(b.settled_by || '—')}</td>
+                  <td class="text-xs text-muted">${formatDateTimeFa(b.settled_at)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderFinancialAppendix(state, perms) {
+  const items = state.adminAppendix || [];
+  const statusMap = {
+    pending_rfq: { label: 'در انتظار استعلام', cls: 'badge-warning' },
+    estimated: { label: 'برآورد اولیه', cls: 'badge-info' },
+    approved: { label: 'تصویب‌شده', cls: 'badge-success' },
+  };
+  const total = items.reduce((acc, x) => acc + Number(x.estimated_amount_toman || 0), 0);
+
+  return `
+    <div class="stack">
+      <div class="banner banner-info">
+        ${icon('info')}
+        <div>مطابق پیوست مالی صفحه ۹ سند طرح، پیش از تصویب بودجه نهایی باید اقلام هشت‌گانه زیر از تامین‌کنندگان و واحدهای مسئول استعلام شوند. مجموع برآورد ثبت‌شده فعلی: <strong class="tnum">${formatExactToman(total)}</strong></div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>ردیف</th><th>قلم هزینه / تعهد</th><th>مبنای برآورد</th><th>واحد مسئول</th><th>مبلغ برآورد</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody class="tnum">
+              ${items.map((it) => {
+                const st = statusMap[it.status] || { label: it.status, cls: 'badge-neutral' };
+                return `
+                  <tr>
+                    <td class="fw-700">${toFa(it.id)}</td>
+                    <td class="fw-700">${escapeHtml(it.item_title)}</td>
+                    <td class="text-xs text-muted" style="max-width:250px;">${escapeHtml(it.estimation_basis)}</td>
+                    <td class="text-xs">${escapeHtml(it.owner_unit)}</td>
+                    <td class="fw-700">${it.estimated_amount_toman > 0 ? formatExactToman(it.estimated_amount_toman) : 'نامشخص'}</td>
+                    <td>${badge(st.label, st.cls)}</td>
+                    <td>
+                      ${perms.has('financial_appendix:write') ? `
+                        <div class="table-actions">
+                          <button type="button" class="btn btn-sm btn-outline" data-action="edit-appendix" data-id="${it.id}">${icon('edit', 'icon-sm')}</button>
+                          <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-appendix" data-id="${it.id}">${icon('trash', 'icon-sm')}</button>
+                        </div>
+                      ` : '<span class="text-xs text-muted">—</span>'}
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderAudit(state, perms) {
+  const logs = state.adminAudit || [];
+  const controls = state.adminSecurityControls || [];
+  const sessions = state.adminSessions || [];
+  const f = state.adminAuditFilter || 'all';
+  const lvlMap = {
+    info: { label: 'عملیاتی', cls: 'badge-info' },
+    warning: { label: 'حساس', cls: 'badge-warning' },
+    security: { label: 'امنیتی', cls: 'badge-danger' },
+    error: { label: 'خطا', cls: 'badge-danger' },
+  };
+
+  return `
+    <div class="stack">
+      ${state.auditVerifyResult ? `
+        <div class="banner ${state.auditVerifyResult.valid ? 'banner-success' : 'banner-danger'}">
+          ${icon(state.auditVerifyResult.valid ? 'check' : 'alert')}
+          <div>
+            <strong>${state.auditVerifyResult.valid ? 'تمامیت زنجیره ممیزی SHA-256 تایید شد.' : 'هشدار: شکستگی در زنجیره ممیزی شناسایی شد!'}</strong>
+            <div class="text-xs mono" style="margin-top:3px;">
+              checked=${state.auditVerifyResult.checked_entries} · head=${escapeHtml((state.auditVerifyResult.head_hash || '').slice(0, 24))}...
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="card">
+        <div class="toolbar">
+          <div class="pills">
+            ${['all', 'info', 'warning', 'security', 'error'].map((l) => `
+              <button type="button" class="pill ${f === l ? 'active' : ''}" data-action="admin-audit-filter" data-level="${l}">
+                ${l === 'all' ? 'همه رخدادها' : lvlMap[l].label}
+              </button>
+            `).join('')}
+          </div>
+          <span class="badge badge-success">دفتر ممیزی محافظت‌شده</span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>ترتیب</th><th>زمان</th><th>اقدام‌کننده</th><th>رویداد</th><th>هدف</th><th>IP</th><th>نتیجه</th><th>سطح</th></tr></thead>
+            <tbody class="tnum">
+              ${logs.slice(0, 40).map((a) => {
+                const lm = lvlMap[a.level] || lvlMap.info;
+                return `
+                  <tr>
+                    <td class="mono text-xs">#${a.seq}</td>
+                    <td class="text-xs text-muted">${formatDateTimeFa(a.created_at)}</td>
+                    <td class="text-xs">
+                      <div class="fw-700">${escapeHtml(a.actor_name)}</div>
+                      <div class="mono text-muted">${escapeHtml(a.actor_role)}</div>
+                    </td>
+                    <td class="mono text-xs">${escapeHtml(a.action)}</td>
+                    <td class="mono text-xs">${escapeHtml(a.target_id)}</td>
+                    <td class="mono text-xs text-muted">${escapeHtml(a.ip_address)}</td>
+                    <td class="text-xs">${escapeHtml(a.outcome)}</td>
+                    <td>${badge(lm.label, lm.cls)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">ماتریس کنترل‌های امنیتی (STRIDE + OWASP ASVS 5.0 L2/L3)</h3>
+            <p class="card-subtitle">نگاشت کنترل‌های پیاده‌سازی‌شده به فایل‌های واقعی کد و زیرساخت</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>کد</th><th>دسته تهدید</th><th>کنترل</th><th>مرجع ASVS</th><th>مسیر پیاده‌سازی</th><th>وضعیت</th></tr></thead>
+            <tbody>
+              ${controls.map((c) => `
+                <tr>
+                  <td class="mono text-xs fw-700">${escapeHtml(c.id)}</td>
+                  <td class="text-xs fw-700">${escapeHtml(c.stride_category)}</td>
+                  <td class="text-xs">${escapeHtml(c.control_name)}</td>
+                  <td class="mono text-xs text-muted">${escapeHtml(c.asvs_ref)}</td>
+                  <td class="mono text-xs">${escapeHtml(c.implementation_ref)}</td>
+                  <td>${badge(c.status === 'implemented' ? 'پیاده‌سازی در کد' : 'زیرساخت/استقرار', c.status === 'implemented' ? 'badge-success' : 'badge-info')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      ${perms.has('sessions:read') ? `
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">نشست‌های فعال کل سامانه</h3></div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>شناسه</th><th>نوع / کاربر</th><th>نقش</th><th>IP</th><th>آخرین فعالیت</th><th>عملیات</th></tr></thead>
+              <tbody>
+                ${sessions.map((s) => `
+                  <tr>
+                    <td class="mono text-xs">${escapeHtml(s.id)}</td>
+                    <td class="mono text-xs">${escapeHtml(s.principal_type)}:${escapeHtml(s.principal_id)}</td>
+                    <td class="text-xs">${escapeHtml(ROLE_LABELS[s.role] || s.role)}</td>
+                    <td class="mono text-xs">${escapeHtml(s.ip_address)}</td>
+                    <td class="text-xs text-muted">${formatDateTimeFa(s.last_seen_at)}</td>
+                    <td>
+                      ${perms.has('sessions:revoke') ? `<button type="button" class="btn btn-sm btn-soft-danger" data-action="revoke-admin-session" data-id="${escapeHtml(s.id)}">ابطال</button>` : '—'}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}

@@ -1,0 +1,1353 @@
+// Application state, API synchronization, modals, toasts, floating widgets, and delegated events.
+
+import { apiRequest, setCsrfToken } from './api.js';
+import { destroyCharts, renderAdminCharts } from './charts.js';
+import { icon } from './icons.js';
+import {
+  buildAdminUserModal,
+  buildCampaignModal,
+  buildEditEmpModal,
+  buildEditProviderModal,
+  buildEmailTplModal,
+  buildFaqModal,
+  buildNewAppendixModal,
+  buildNewPolicyModal,
+  buildNewReconModal,
+  buildOrgUnitModal,
+  buildReminderModal,
+  buildRoleModal,
+  buildSmsTplModal,
+  buildTicketModal,
+} from './modals_ext.js';
+import {
+  escapeHtml,
+  formatExactToman,
+  formatToman,
+  toFa,
+  TX_STATE_MAP,
+} from './utils.js';
+import { getAllowedAdminTabs, renderAdminPortal } from './views_admin.js';
+import { renderEmployeePortal } from './views_employee.js';
+import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
+import { renderSandbox } from './views_sandbox.js';
+import { applyA11yToDocument, renderFloatingWidgets, renderNotifBell } from './widgets.js';
+
+const DEFAULT_A11Y = {
+  fontScale: 100,
+  fontWeight: 'normal',
+  bgColor: '',
+  textColor: '',
+};
+
+function loadA11y() {
+  try {
+    const raw = localStorage.getItem('rasa_a11y');
+    return raw ? { ...DEFAULT_A11Y, ...JSON.parse(raw) } : { ...DEFAULT_A11Y };
+  } catch {
+    return { ...DEFAULT_A11Y };
+  }
+}
+
+function saveA11y(a11y) {
+  try { localStorage.setItem('rasa_a11y', JSON.stringify(a11y)); } catch { /* ignore */ }
+}
+
+function loadTheme() {
+  try {
+    const t = localStorage.getItem('rasa_theme');
+    return t === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+function applyTheme(theme) {
+  const mode = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', mode);
+  try { localStorage.setItem('rasa_theme', mode); } catch { /* ignore */ }
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) {
+    btn.innerHTML = icon(mode === 'dark' ? 'sun' : 'moon', 'icon-sm');
+    btn.title = mode === 'dark' ? 'تغییر به تم لایت' : 'تغییر به تم دارک';
+  }
+}
+
+const state = {
+  portal: 'landing',
+  theme: loadTheme(),
+  openAdminGroups: {},
+  openEmpGroups: {},
+  user: null,
+  publicData: null,
+  sidebarOpen: false,
+  showCardUnmasked: false,
+
+  empLogin: { mode: 'login', step: 1, identifier: '6219-8610-4428-9104', challengeId: '', maskedMobile: '', devOtp: '' },
+  adminLogin: { mode: 'login', role: 'superadmin', email: '', password: '', totp: '', resetToken: '' },
+
+  notifications: [],
+  notifUnread: 0,
+  notifOpen: false,
+
+  supportPublic: null,
+  todayData: null,
+  orgUnits: [],
+  orgChartData: null,
+  orgViewMode: 'tree',
+  landingOpenFaq: null,
+  landingFaqAnswers: {},
+  supportOpen: false,
+  supportMode: 'chat',
+  supportChat: [],
+
+  a11y: loadA11y(),
+  a11yOpen: false,
+  scrollPct: 0,
+
+  empTab: 'overview',
+  empTxFilter: 'all',
+  empData: null,
+  empTickets: [],
+  empSessions: [],
+
+  adminTab: 'dashboard',
+  adminDashboard: null,
+  adminEmployees: [],
+  adminEmpStatus: 'all',
+  adminPolicies: [],
+  adminLedger: [],
+  adminLedgerFilter: 'all',
+  adminProviders: [],
+  adminReconciliations: [],
+  adminReconFilter: 'all',
+  adminPayroll: null,
+  adminAppendix: [],
+  adminAudit: [],
+  adminAuditFilter: 'all',
+  adminSecurityControls: [],
+  adminSessions: [],
+  auditVerifyResult: null,
+
+  smsSubTab: 'gateway',
+  smsData: null,
+  smsLogs: [],
+  reminders: [],
+  adminNotifs: [],
+  smsTestResult: null,
+
+  emailSubTab: 'campaigns',
+  emailData: null,
+
+  supportSubTab: 'tickets',
+  supportAdminData: null,
+  calendarData: null,
+
+  rbacSubTab: 'roles',
+  rbacData: null,
+
+  reportKey: 'credit_balances',
+  reportData: null,
+
+  sandboxWorkflows: [],
+  sandboxTab: 'inquiry',
+  openSandboxGroups: {},
+  sandbox: {
+    providerId: 'tara',
+    aliasId: 'TRS-89F4-2A1C-7701',
+    idempotencyKey: `INQ-${Math.floor(100000 + Math.random() * 899999)}`,
+  },
+  sandboxResponse: null,
+};
+
+const NAV_ITEMS = [
+  { id: 'landing', label: 'درگاه اصلی', icon: 'globe' },
+  { id: 'login-employee', label: 'ورود کارمند', icon: 'key' },
+  { id: 'login-admin', label: 'ورود مدیران', icon: 'lock' },
+  { id: 'employee', label: 'پنل کارمند', icon: 'wallet' },
+  { id: 'admin', label: 'پنل سازمان', icon: 'dashboard' },
+  { id: 'sandbox', label: 'API تامین‌کنندگان', icon: 'terminal' },
+];
+
+function toast(message, kind = 'success') {
+  const host = document.getElementById('toastContainer');
+  if (!host) return;
+  const el = document.createElement('div');
+  const iconName = kind === 'error' || kind === 'warn' ? 'alert' : kind === 'info' ? 'info' : 'check';
+  el.className = `toast toast-${kind}`;
+  el.innerHTML = `${icon(iconName, 'icon-sm')}<span>${escapeHtml(message)}</span>`;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 3800);
+}
+
+function openModal(title, bodyHtml, footHtml = '') {
+  const backdrop = document.getElementById('modalBackdrop');
+  const panel = document.getElementById('modalContent');
+  panel.innerHTML = `
+    <div class="modal-head">
+      <h3 class="card-title">${escapeHtml(title)}</h3>
+      <button type="button" class="btn btn-sm btn-outline" data-action="close-modal">${icon('x', 'icon-sm')}</button>
+    </div>
+    <div class="modal-body">${bodyHtml}</div>
+    ${footHtml ? `<div class="modal-foot">${footHtml}</div>` : ''}
+  `;
+  backdrop.classList.remove('hidden');
+}
+
+function openModalObj(obj) {
+  openModal(obj.title, obj.body, obj.foot);
+}
+
+function closeModal() {
+  document.getElementById('modalBackdrop')?.classList.add('hidden');
+}
+
+function renderTopNav() {
+  const nav = document.getElementById('globalPortalNav');
+  if (nav) {
+    nav.innerHTML = NAV_ITEMS.map((item) => `
+      <button type="button" class="portal-btn ${state.portal === item.id ? 'active' : ''}" data-action="nav" data-portal="${item.id}">
+        ${icon(item.icon, 'icon-sm')} <span>${escapeHtml(item.label)}</span>
+      </button>
+    `).join('');
+  }
+  const bell = document.getElementById('notifBellHost');
+  if (bell) bell.innerHTML = renderNotifBell(state);
+}
+
+function renderWidgets() {
+  const host = document.getElementById('floatingWidgets');
+  if (host) host.innerHTML = renderFloatingWidgets(state);
+  requestAnimationFrame(() => {
+    const sc = document.getElementById('supportChatScroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  });
+}
+
+function render() {
+  destroyCharts();
+  applyTheme(state.theme);
+  applyA11yToDocument(state.a11y);
+  document.body.classList.toggle('sidebar-mobile-open', Boolean(state.sidebarOpen));
+  renderTopNav();
+  const root = document.getElementById('appRoot');
+  if (root) {
+    if (state.portal === 'landing') root.innerHTML = renderLanding(state);
+    else if (state.portal === 'login-employee') root.innerHTML = renderEmployeeLogin(state);
+    else if (state.portal === 'login-admin') root.innerHTML = renderAdminLogin(state);
+    else if (state.portal === 'employee') root.innerHTML = renderEmployeePortal(state);
+    else if (state.portal === 'admin') root.innerHTML = renderAdminPortal(state);
+    else if (state.portal === 'sandbox') root.innerHTML = renderSandbox(state);
+  }
+  renderWidgets();
+  if (state.portal === 'admin' && state.adminTab === 'dashboard') {
+    renderAdminCharts(state.adminDashboard);
+  }
+  if (state.portal === 'admin' && state.adminTab === 'org_chart' && state.orgViewMode === 'tree') {
+    requestAnimationFrame(() => {
+      const canvas = document.querySelector('.org-canvas');
+      if (canvas && canvas.scrollWidth > canvas.clientWidth) {
+        const diff = canvas.scrollWidth - canvas.clientWidth;
+        // Center horizontally in RTL scroll container
+        canvas.scrollLeft = -Math.round(diff / 2);
+      }
+    });
+  }
+}
+
+async function refreshNotifications() {
+  if (!state.user) {
+    state.notifications = [];
+    state.notifUnread = 0;
+    return;
+  }
+  try {
+    const res = await apiRequest('GET', '/api/v1/notifications');
+    state.notifications = res.notifications || [];
+    state.notifUnread = res.unread_count || 0;
+  } catch { /* ignore */ }
+}
+
+async function loadPublicData() {
+  try {
+    const [pub, sup, td, ou] = await Promise.all([
+      apiRequest('GET', '/api/v1/public/overview'),
+      apiRequest('GET', '/api/v1/support/public-config'),
+      apiRequest('GET', '/api/v1/public/today'),
+      apiRequest('GET', '/api/v1/public/org-units'),
+    ]);
+    state.publicData = pub;
+    state.supportPublic = sup;
+    state.todayData = td;
+    state.orgUnits = ou?.units || [];
+  } catch { /* ignore */ }
+}
+
+async function navigate(portal) {
+  state.sidebarOpen = false;
+  state.notifOpen = false;
+  if (portal === 'employee') {
+    if (!state.user || state.user.principal_type !== 'employee') {
+      state.portal = 'login-employee';
+      toast('برای دسترسی به پنل کارمند احراز هویت کنید.', 'info');
+      render();
+      return;
+    }
+    state.portal = 'employee';
+    await loadEmployeeData();
+    return;
+  }
+  if (portal === 'admin') {
+    if (!state.user || state.user.principal_type !== 'admin') {
+      state.portal = 'login-admin';
+      toast('برای دسترسی به پنل سازمان وارد شوید.', 'info');
+      render();
+      return;
+    }
+    state.portal = 'admin';
+    await loadAdminTab(state.adminTab);
+    return;
+  }
+  if (portal === 'sandbox') {
+    state.portal = 'sandbox';
+    if (!state.sandboxWorkflows.length) {
+      try {
+        const res = await apiRequest('GET', '/api/v1/sandbox/workflows');
+        state.sandboxWorkflows = res.workflows || [];
+      } catch (e) { toast(e.message, 'error'); }
+    }
+    render();
+    return;
+  }
+  state.portal = portal;
+  if (portal === 'login-admin' || portal === 'login-employee' || portal === 'landing') {
+    await loadPublicData();
+  }
+  render();
+}
+
+async function loadEmployeeData() {
+  try {
+    state.empData = await apiRequest('GET', '/api/v1/employee/overview');
+    if (state.empTab === 'tickets') {
+      const tk = await apiRequest('GET', '/api/v1/employee/tickets');
+      state.empTickets = tk.tickets || [];
+    } else if (state.empTab === 'sessions') {
+      const ses = await apiRequest('GET', '/api/v1/employee/sessions');
+      state.empSessions = ses.sessions || [];
+    }
+    await refreshNotifications();
+    render();
+  } catch (e) {
+    if (e.status === 401) { state.user = null; state.portal = 'login-employee'; }
+    toast(e.message, 'error');
+    render();
+  }
+}
+
+async function loadAdminTab(tab) {
+  const allowed = getAllowedAdminTabs(state.user);
+  const chosen = allowed.some((t) => t.id === tab) ? tab : (allowed[0]?.id || 'dashboard');
+  state.adminTab = chosen;
+  try {
+    const perms = new Set(state.user?.permissions || []);
+    if (chosen === 'dashboard') {
+      state.adminDashboard = await apiRequest('GET', '/api/v1/admin/dashboard');
+    } else if (chosen === 'org_chart') {
+      state.orgChartData = await apiRequest('GET', '/api/v1/admin/org-chart');
+      state.orgUnits = state.orgChartData.units || [];
+    } else if (chosen === 'employees') {
+      const res = await apiRequest('GET', `/api/v1/admin/employees?status=${encodeURIComponent(state.adminEmpStatus)}`);
+      state.adminEmployees = res.employees || [];
+      const p = await apiRequest('GET', '/api/v1/admin/policies');
+      state.adminPolicies = p.policies || [];
+    } else if (chosen === 'policies') {
+      const res = await apiRequest('GET', '/api/v1/admin/policies');
+      state.adminPolicies = res.policies || [];
+    } else if (chosen === 'ledger') {
+      const res = await apiRequest('GET', `/api/v1/admin/ledger?action=${encodeURIComponent(state.adminLedgerFilter)}`);
+      state.adminLedger = res.entries || [];
+    } else if (chosen === 'providers_api') {
+      const res = await apiRequest('GET', '/api/v1/admin/providers');
+      state.adminProviders = res.providers || [];
+    } else if (chosen === 'reconciliation') {
+      const res = await apiRequest('GET', `/api/v1/admin/reconciliations?status=${encodeURIComponent(state.adminReconFilter)}`);
+      state.adminReconciliations = res.reconciliations || [];
+    } else if (chosen === 'payroll') {
+      state.adminPayroll = await apiRequest('GET', '/api/v1/admin/payroll');
+    } else if (chosen === 'financial_appendix') {
+      const res = await apiRequest('GET', '/api/v1/admin/financial-appendix');
+      state.adminAppendix = res.items || [];
+    } else if (chosen === 'reports') {
+      state.reportData = await apiRequest('GET', `/api/v1/admin/reports/${encodeURIComponent(state.reportKey)}`);
+    } else if (chosen === 'sms_notifications') {
+      const [sd, sl, rm] = await Promise.all([
+        apiRequest('GET', '/api/v1/admin/sms/settings'),
+        apiRequest('GET', '/api/v1/admin/sms/logs'),
+        apiRequest('GET', '/api/v1/admin/reminders'),
+      ]);
+      state.smsData = sd;
+      state.smsLogs = sl.logs || [];
+      state.reminders = rm.rules || [];
+      if (perms.has('notifications:manage')) {
+        const nf = await apiRequest('GET', '/api/v1/admin/notifications');
+        state.adminNotifs = nf.notifications || [];
+      }
+    } else if (chosen === 'email_marketing') {
+      state.emailData = await apiRequest('GET', '/api/v1/admin/email/settings');
+    } else if (chosen === 'support_admin') {
+      state.supportAdminData = await apiRequest('GET', '/api/v1/admin/support/overview');
+    } else if (chosen === 'calendar_admin') {
+      state.calendarData = await apiRequest('GET', '/api/v1/admin/calendar');
+    } else if (chosen === 'rbac_admin') {
+      state.rbacData = await apiRequest('GET', '/api/v1/admin/roles');
+    } else if (chosen === 'audit') {
+      const a = await apiRequest('GET', `/api/v1/admin/audit?level=${encodeURIComponent(state.adminAuditFilter)}`);
+      state.adminAudit = a.logs || [];
+      if (perms.has('security:read')) {
+        const sc = await apiRequest('GET', '/api/v1/admin/security-controls');
+        state.adminSecurityControls = sc.controls || [];
+      }
+      if (perms.has('sessions:read')) {
+        const ss = await apiRequest('GET', '/api/v1/admin/sessions');
+        state.adminSessions = ss.sessions || [];
+      }
+    }
+    await refreshNotifications();
+  } catch (e) {
+    if (e.status === 401) { state.user = null; state.portal = 'login-admin'; }
+    toast(e.message, 'error');
+  }
+  render();
+}
+
+function showPurchaseModal(providerId) {
+  const share = (state.empData?.shares || []).find((s) => s.provider_id === providerId);
+  if (!share) return;
+  const maxAvail = share.available_toman;
+  const defAmt = Math.min(2_000_000, maxAvail);
+  const groups = share.merchandise_groups || [{ code: 'GENERAL', label: 'کالا و خدمات عمومی' }];
+  openModal(
+    `صدور مجوز خرید در ${share.provider_name}`,
+    `
+      <form id="purchaseInitForm" class="stack">
+        <div class="banner banner-info">${icon('shield', 'icon-sm')}<span>مانده قابل استفاده: <strong class="tnum">${formatExactToman(maxAvail)}</strong> · شناسه مستعار: <span class="mono">${escapeHtml(share.alias_id)}</span></span></div>
+        <div class="field"><label class="label">پذیرنده</label><input id="pMerchant" class="input" value="فروشگاه زنجیره‌ای طرف قرارداد" required /></div>
+        <div class="grid-2">
+          <div class="field"><label class="label">گروه کالایی</label><select id="pGroup" class="select">${groups.map((g) => `<option value="${escapeHtml(g.code)}">${escapeHtml(g.label)}</option>`).join('')}</select></div>
+          <div class="field"><label class="label">کانال</label><select id="pChannel" class="select"><option value="online_gateway">درگاه اینترنتی</option><option value="in_store_barcode">بارکد حضوری</option><option value="corporate_wallet">کیف سازمانی</option></select></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label class="label">مبلغ (تومان)</label><input id="pAmount" class="input tnum" type="number" min="100000" max="${maxAvail}" step="100000" value="${defAmt}" required /></div>
+          <div class="field"><label class="label">اقساط</label><select id="pInst" class="select"><option value="4">۴ قسط</option><option value="6">۶ قسط</option><option value="10">۱۰ قسط</option></select></div>
+        </div>
+        <input type="hidden" id="pProviderId" value="${escapeHtml(providerId)}" />
+      </form>
+    `,
+    `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="purchaseInitForm" class="btn btn-primary">ثبت رزرو و صدور تیکت</button>`,
+  );
+}
+
+function showTxDetailModal(detail) {
+  const tx = detail.transaction;
+  const st = TX_STATE_MAP[tx.state] || { label: tx.state, cls: 'badge-neutral' };
+  openModal(
+    `جزئیات تراکنش ${tx.id}`,
+    `
+      <div class="stack">
+        <div class="row-between"><span class="fw-700">${escapeHtml(tx.merchant_name)}</span><span class="badge ${st.cls}">${escapeHtml(st.label)}</span></div>
+        <div class="grid-2 text-xs">
+          <div>تامین‌کننده: <strong>${escapeHtml(tx.provider_name)}</strong></div>
+          <div>مبلغ: <strong class="tnum">${formatExactToman(tx.amount_toman)}</strong></div>
+          <div>تیکت: <span class="mono">${escapeHtml(tx.provider_ticket || '—')}</span></div>
+          <div>رهگیری: <span class="mono">${escapeHtml(tx.provider_trace_id || '—')}</span></div>
+        </div>
+        <div class="stack-sm">
+          ${(detail.events || []).map((ev) => `
+            <div style="border:1px solid var(--border);border-radius:10px;padding:9px;background:var(--surface-alt);">
+              <div class="row-between text-xs"><strong class="mono">${escapeHtml(ev.step_name)}</strong><span class="mono">${escapeHtml(ev.from_state || '—')} → ${escapeHtml(ev.to_state)}</span></div>
+              <pre class="code-box" style="margin-top:6px;padding:8px;font-size:11px;">${escapeHtml(JSON.stringify(ev.payload, null, 2))}</pre>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `,
+    `<button type="button" class="btn btn-outline" data-action="close-modal">بستن</button>`,
+  );
+}
+
+async function runSandboxInquiry(mode) {
+  const provider_id = document.getElementById('sbProvider')?.value || 'tara';
+  const provider_alias_id = document.getElementById('sbAlias')?.value?.trim() || '';
+  const idempotencyKey = document.getElementById('sbIdemp')?.value?.trim() || `INQ-${Date.now()}`;
+  state.sandbox.providerId = provider_id;
+  state.sandbox.aliasId = provider_alias_id;
+  state.sandbox.idempotencyKey = idempotencyKey;
+
+  const rawBody = JSON.stringify({ provider_id, provider_alias_id });
+  try {
+    const signTs = mode === 'stale_ts' ? Math.floor(Date.now() / 1000) - 900 : Math.floor(Date.now() / 1000);
+    const sigRes = await apiRequest('POST', '/api/v1/sandbox/sign', { raw_body: rawBody, timestamp: signTs });
+    const sig = mode === 'bad_sig' ? '0'.repeat(64) : sigRes.signature;
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Signature': sig,
+      'X-Timestamp': String(sigRes.timestamp),
+      'Idempotency-Key': idempotencyKey,
+    };
+    if (mode === 'duplicate') {
+      await fetch('/api/v1/provider/credit/inquiry', { method: 'POST', headers, body: rawBody });
+    }
+    const resp = await fetch('/api/v1/provider/credit/inquiry', { method: 'POST', headers, body: rawBody });
+    const json = await resp.json();
+    state.sandboxResponse = { status: resp.status, body: json };
+    if (mode === 'valid' && resp.ok) {
+      state.sandbox.idempotencyKey = `INQ-${Math.floor(100000 + Math.random() * 899999)}`;
+      toast('استعلام معتبر با موفقیت انجام شد.');
+    } else if (!resp.ok) {
+      toast(`درخواست رد شد (HTTP ${resp.status}).`, 'warn');
+    }
+  } catch (e) { toast(e.message, 'error'); }
+  render();
+}
+
+// Live scroll-percentage ring update
+window.addEventListener('scroll', () => {
+  const doc = document.documentElement;
+  const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+  const pct = Math.max(0, Math.min(100, Math.round((window.scrollY / max) * 100)));
+  if (pct !== state.scrollPct) {
+    state.scrollPct = pct;
+    const lbl = document.querySelector('.scroll-ring-label');
+    const prog = document.querySelector('.scroll-ring-prog');
+    if (lbl && prog) {
+      const circ = 2 * Math.PI * 18;
+      prog.setAttribute('stroke-dashoffset', (circ - (pct / 100) * circ).toFixed(1));
+      lbl.textContent = `${toFa(pct)}٪`;
+    }
+  }
+}, { passive: true });
+
+// Delegated Click Handler
+document.addEventListener('click', async (ev) => {
+  if (ev.target.id === 'modalBackdrop') { closeModal(); return; }
+  const btn = ev.target.closest('[data-action]');
+  if (!btn) {
+    if (state.notifOpen && !ev.target.closest('#notifBellHost')) {
+      state.notifOpen = false;
+      renderTopNav();
+    }
+    return;
+  }
+  const a = btn.dataset.action;
+
+  try {
+    if (a === 'close-modal') closeModal();
+    else if (a === 'toggle-theme') {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(state.theme);
+      if (state.portal === 'admin' && state.adminTab === 'dashboard') {
+        renderAdminCharts(state.adminDashboard);
+      }
+    } else if (a === 'toggle-admin-group') {
+      const g = btn.dataset.group;
+      const curEl = btn.closest('.sb-group');
+      const currentlyOpen = curEl ? curEl.classList.contains('open') : false;
+      state.openAdminGroups[g] = !currentlyOpen;
+      render();
+    } else if (a === 'toggle-emp-group') {
+      const g = btn.dataset.group;
+      const curEl = btn.closest('.sb-group');
+      const currentlyOpen = curEl ? curEl.classList.contains('open') : false;
+      state.openEmpGroups[g] = !currentlyOpen;
+      render();
+    } else if (a === 'toggle-sidebar') { state.sidebarOpen = !state.sidebarOpen; render(); }
+    else if (a === 'scroll-top') window.scrollTo({ top: 0, behavior: 'smooth' });
+    else if (a === 'nav') await navigate(btn.dataset.portal);
+    else if (a === 'nav-admin-role') {
+      state.adminLogin = { ...state.adminLogin, role: btn.dataset.role, email: '', password: '', totp: '' };
+      await navigate('login-admin');
+    }
+    // Notifications
+    else if (a === 'toggle-notif-menu') {
+      state.notifOpen = !state.notifOpen;
+      if (state.notifOpen) await refreshNotifications();
+      renderTopNav();
+    } else if (a === 'notif-read') {
+      await apiRequest('POST', `/api/v1/notifications/${encodeURIComponent(btn.dataset.id)}/read`);
+      await refreshNotifications();
+      renderTopNav();
+    } else if (a === 'notif-read-all') {
+      await apiRequest('POST', '/api/v1/notifications/read-all');
+      await refreshNotifications();
+      renderTopNav();
+    }
+    // Floating Support Widget
+    else if (a === 'toggle-support-widget') {
+      if (state.supportOpen && state.supportMode === 'escalate') {
+        state.supportMode = 'chat';
+      } else {
+        state.supportOpen = !state.supportOpen;
+        state.supportMode = 'chat';
+      }
+      if (state.supportOpen && !state.supportPublic) await loadPublicData();
+      renderWidgets();
+    } else if (a === 'support-open-escalate') {
+      if (state.supportOpen && state.supportMode === 'escalate') {
+        state.supportOpen = false;
+      } else {
+        state.supportOpen = true;
+        state.supportMode = 'escalate';
+      }
+      if (state.supportOpen && !state.supportPublic) await loadPublicData();
+      renderWidgets();
+    } else if (a === 'support-switch-mode') {
+      state.supportMode = btn.dataset.mode;
+      renderWidgets();
+    } else if (a === 'support-ask-faq') {
+      const fid = Number(btn.dataset.faqId);
+      state.supportChat.push({ sender_type: 'user', body: btn.dataset.q });
+      const res = await apiRequest('POST', '/api/v1/support/chat', { faq_id: fid });
+      state.supportChat.push({ sender_type: 'auto', body: res.answer, suggest_escalate: res.suggest_escalate });
+      renderWidgets();
+    }
+    // Compact Accessibility Widget
+    else if (a === 'toggle-a11y-panel') {
+      state.a11yOpen = !state.a11yOpen;
+      renderWidgets();
+    } else if (a === 'a11y-set-font') {
+      state.a11y.fontScale = Number(btn.dataset.val || 100);
+      saveA11y(state.a11y); applyA11yToDocument(state.a11y); renderWidgets();
+    } else if (a === 'a11y-set-weight') {
+      const w = btn.dataset.val;
+      state.a11y.fontWeight = state.a11y.fontWeight === w ? 'normal' : w;
+      saveA11y(state.a11y); applyA11yToDocument(state.a11y); renderWidgets();
+    } else if (a === 'a11y-set-bg') {
+      const c = btn.dataset.val;
+      state.a11y.bgColor = state.a11y.bgColor === c ? '' : c;
+      saveA11y(state.a11y); applyA11yToDocument(state.a11y); renderWidgets();
+    } else if (a === 'a11y-set-color') {
+      const c = btn.dataset.val;
+      state.a11y.textColor = state.a11y.textColor === c ? '' : c;
+      saveA11y(state.a11y); applyA11yToDocument(state.a11y); renderWidgets();
+    } else if (a === 'a11y-reset') {
+      state.a11y = { ...DEFAULT_A11Y };
+      saveA11y(state.a11y); applyA11yToDocument(state.a11y); renderWidgets();
+    }
+    // Landing FAQ accordion
+    else if (a === 'landing-toggle-faq') {
+      const fid = Number(btn.dataset.id);
+      if (state.landingOpenFaq === fid) {
+        state.landingOpenFaq = null;
+      } else {
+        state.landingOpenFaq = fid;
+        if (!state.landingFaqAnswers[fid]) {
+          const res = await apiRequest('POST', '/api/v1/support/chat', { faq_id: fid });
+          state.landingFaqAnswers[fid] = res.answer;
+        }
+      }
+      render();
+    }
+    // Employee Tickets modal
+    else if (a === 'open-emp-ticket-modal') {
+      const t = (state.empTickets || []).find((x) => x.id === btn.dataset.id);
+      if (t) {
+        openModal(
+          `تیکت ${t.id} — ${t.subject}`,
+          `
+            <div class="stack">
+              <div class="stack-sm" style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--surface-alt);">
+                ${(t.messages || []).map((m) => `
+                  <div class="chat-bubble ${m.sender_type === 'user' ? 'chat-user' : 'chat-auto'}" style="max-width:100%;">
+                    <div class="text-xs" style="opacity:0.75;margin-bottom:2px;">${escapeHtml(m.sender_name)}</div>
+                    <div>${escapeHtml(m.body)}</div>
+                  </div>
+                `).join('')}
+              </div>
+              <form id="empTicketReplyForm" class="stack-sm">
+                <input type="hidden" id="etrId" value="${escapeHtml(t.id)}" />
+                <div class="field"><label class="label">پیام جدید</label><textarea id="etrBody" class="textarea" required></textarea></div>
+              </form>
+            </div>
+          `,
+          `<button type="button" class="btn btn-outline" data-action="close-modal">بستن</button><button type="submit" form="empTicketReplyForm" class="btn btn-primary">ارسال پاسخ</button>`,
+        );
+      }
+    }
+    // Admin Calendar & Hadith delete
+    else if (a === 'del-event') {
+      await apiRequest('DELETE', `/api/v1/admin/calendar/events/${btn.dataset.id}`);
+      toast('مناسبت حذف شد.'); await loadAdminTab('calendar_admin'); await loadPublicData();
+    } else if (a === 'del-hadith') {
+      await apiRequest('DELETE', `/api/v1/admin/calendar/hadiths/${btn.dataset.id}`);
+      toast('حدیث حذف شد.'); await loadAdminTab('calendar_admin'); await loadPublicData();
+    }
+    // Auth modes
+    else if (a === 'emp-auth-mode') { state.empLogin.mode = btn.dataset.mode; state.empLogin.step = 1; render(); }
+    else if (a === 'emp-otp-back') { state.empLogin.step = 1; state.empLogin.devOtp = ''; render(); }
+    else if (a === 'emp-sso-login') {
+      const res = await apiRequest('POST', '/api/v1/auth/employee/sso', { employee_id: btn.dataset.empId });
+      state.user = res.user; setCsrfToken(res.user.csrf_token);
+      toast('ورود SSO تایید شد.'); await navigate('employee');
+    } else if (a === 'admin-auth-mode') { state.adminLogin.mode = btn.dataset.mode; render(); }
+    else if (a === 'pick-admin-role') {
+      const acc = (state.publicData?.dev_admin_accounts || []).find((x) => x.role === btn.dataset.role);
+      state.adminLogin = { ...state.adminLogin, mode: 'login', role: btn.dataset.role, email: acc?.email || '', password: acc?.dev_password || '', totp: acc?.dev_totp || '' };
+      render();
+    } else if (a === 'logout') {
+      await apiRequest('POST', '/api/v1/auth/logout');
+      state.user = null; state.empData = null; state.notifications = []; state.notifUnread = 0; setCsrfToken('');
+      toast('نشست ابطال شد.', 'info'); await navigate('landing');
+    }
+    // Employee Portal
+    else if (a === 'emp-tab') { state.empTab = btn.dataset.tab; state.sidebarOpen = false; await loadEmployeeData(); }
+    else if (a === 'toggle-card-mask') { state.showCardUnmasked = !state.showCardUnmasked; render(); }
+    else if (a === 'copy-text') { await navigator.clipboard.writeText(btn.dataset.value || ''); toast(`${btn.dataset.label || 'متن'} کپی شد.`); }
+    else if (a === 'open-purchase-modal') showPurchaseModal(btn.dataset.providerId);
+    else if (a === 'emp-tx-filter') { state.empTxFilter = btn.dataset.filter; render(); }
+    else if (a === 'view-tx-detail') showTxDetailModal(await apiRequest('GET', `/api/v1/transactions/${encodeURIComponent(btn.dataset.txId)}`));
+    else if (a === 'tx-verify') {
+      const res = await apiRequest('POST', '/api/v1/employee/purchase/verify', { tx_id: btn.dataset.txId });
+      toast(`تراکنش تایید شد (${res.result.trace_id}).`); await loadEmployeeData();
+    } else if (a === 'tx-deliver') {
+      const res = await apiRequest('POST', '/api/v1/employee/purchase/deliver', { tx_id: btn.dataset.txId });
+      toast(`تحویل ثبت شد (${res.result.delivery_invoice_no}).`); await loadEmployeeData();
+    } else if (a === 'tx-refund') {
+      const res = await apiRequest('POST', '/api/v1/employee/purchase/refund', { tx_id: btn.dataset.txId, reason: 'درخواست لغو / مرجوعی کاربر' });
+      toast(`وضعیت تراکنش: ${res.result.state}`); await loadEmployeeData();
+    } else if (a === 'rotate-alias') {
+      const res = await apiRequest('POST', `/api/v1/employee/aliases/${encodeURIComponent(btn.dataset.providerId)}/rotate`);
+      toast(`شناسه جدید: ${res.new_alias_id}`); await loadEmployeeData();
+    } else if (a === 'reload-emp-sessions') await loadEmployeeData();
+    else if (a === 'revoke-emp-session') {
+      await apiRequest('POST', `/api/v1/employee/sessions/${encodeURIComponent(btn.dataset.id)}/revoke`);
+      toast('نشست باطل شد.'); await loadEmployeeData();
+    }
+    // Org Chart CRUD & view switch
+    else if (a === 'org-view-mode') { state.orgViewMode = btn.dataset.mode; render(); }
+    else if (a === 'open-org-unit-modal') {
+      openModalObj(buildOrgUnitModal(state.orgChartData?.units || state.orgUnits, null, btn.dataset.parentId || ''));
+    } else if (a === 'edit-org-unit') {
+      const u = (state.orgChartData?.units || []).find((x) => x.id === btn.dataset.id);
+      if (u) openModalObj(buildOrgUnitModal(state.orgChartData?.units || state.orgUnits, u, ''));
+    } else if (a === 'del-org-unit') {
+      await apiRequest('DELETE', `/api/v1/admin/org-units/${encodeURIComponent(btn.dataset.id)}`);
+      toast('واحد سازمانی حذف شد.');
+      await loadAdminTab('org_chart');
+    }
+    // Admin Navigation & Core CRUD
+    else if (a === 'admin-tab') { state.sidebarOpen = false; await loadAdminTab(btn.dataset.tab); }
+    else if (a === 'admin-emp-filter') { state.adminEmpStatus = btn.dataset.status; await loadAdminTab('employees'); }
+    else if (a === 'open-add-emp-modal') {
+      const pols = state.adminPolicies || [];
+      const deptUnits = (state.orgUnits || []).filter((u) => u.unit_type !== 'executive');
+      const deptHtml = deptUnits.length
+        ? `<select id="aeDept" class="select" required>${deptUnits.map((u) => `<option value="${escapeHtml(u.name)}">${escapeHtml(u.name)}</option>`).join('')}</select>`
+        : `<input id="aeDept" class="input" value="عملیات و پشتیبانی" required />`;
+      openModal('ثبت کارمند جدید', `
+        <form id="addEmpForm" class="stack">
+          <div class="grid-2"><div class="field"><label class="label">نام</label><input id="aeName" class="input" required /></div><div class="field"><label class="label">کد ملی</label><input id="aeNat" class="input mono" maxlength="10" required /></div></div>
+          <div class="grid-2"><div class="field"><label class="label">موبایل</label><input id="aeMob" class="input mono" maxlength="11" required /></div><div class="field"><label class="label">واحد سازمانی</label>${deptHtml}</div></div>
+          <div class="grid-2"><div class="field"><label class="label">سیاست</label><select id="aePolicy" class="select">${pols.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${formatToman(p.max_limit_toman)})</option>`).join('')}</select></div><div class="field"><label class="label">سقف (تومان)</label><input id="aeLimit" class="input tnum" type="number" min="1000000" value="60000000" required /></div></div>
+        </form>
+      `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="addEmpForm" class="btn btn-primary">ثبت</button>`);
+    } else if (a === 'open-edit-emp-modal') {
+      const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
+      if (emp) openModalObj(buildEditEmpModal(emp, state.adminPolicies, state.orgUnits));
+    } else if (a === 'del-emp') {
+      await apiRequest('DELETE', `/api/v1/admin/employees/${encodeURIComponent(btn.dataset.id)}`);
+      toast('حساب کارمند بایگانی شد.'); await loadAdminTab('employees');
+    } else if (a === 'emp-lifecycle') {
+      const res = await apiRequest('POST', `/api/v1/admin/employees/${encodeURIComponent(btn.dataset.id)}/${btn.dataset.op}`);
+      toast(`وضعیت تغییر یافت: ${res.status}`); await loadAdminTab('employees');
+    } else if (a === 'open-alloc-modal') {
+      const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
+      if (emp) {
+        const entries = Object.entries(emp.shares || {});
+        openModal(`سهمیه‌بندی اعتبار — ${emp.full_name}`, `
+          <form id="allocForm" class="stack">
+            <div class="text-xs text-muted">سقف کل مصوب: <strong class="tnum">${formatExactToman(emp.total_limit_toman)}</strong></div>
+            <input type="hidden" id="alEmpId" value="${escapeHtml(emp.id)}" />
+            ${entries.map(([pid, s]) => {
+              const committed = (s.used_toman || 0) + (s.reserved_toman || 0);
+              return `<div class="field"><label class="label">${escapeHtml(pid)} (حداقل: ${formatExactToman(committed)})</label><input class="input tnum" data-alloc-pid="${escapeHtml(pid)}" type="number" min="${committed}" max="${emp.total_limit_toman}" value="${s.allocated_toman}" required /></div>`;
+            }).join('')}
+          </form>
+        `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="allocForm" class="btn btn-primary">ذخیره</button>`);
+      }
+    } else if (a === 'open-new-policy-modal') openModalObj(buildNewPolicyModal());
+    else if (a === 'open-policy-modal') {
+      const p = state.adminPolicies.find((x) => x.id === btn.dataset.id);
+      if (p) openModal(`ویرایش سیاست ${p.name}`, `
+        <form id="policyForm" class="stack">
+          <input type="hidden" id="pfId" value="${escapeHtml(p.id)}" />
+          <div class="field"><label class="label">سقف اعتبار (تومان)</label><input id="pfLimit" class="input tnum" type="number" value="${p.max_limit_toman}" required /></div>
+          <div class="field"><label class="label">مدت (ماه)</label><input id="pfMonths" class="input tnum" type="number" min="1" max="60" value="${p.duration_months}" required /></div>
+          <div class="field"><label class="label">روش تسویه</label><select id="pfMode" class="select"><option value="payroll_deduction" ${p.settlement_mode === 'payroll_deduction' ? 'selected' : ''}>کسر از حقوق</option><option value="direct_payment" ${p.settlement_mode === 'direct_payment' ? 'selected' : ''}>پرداخت مستقیم</option></select></div>
+        </form>
+      `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="policyForm" class="btn btn-primary">ذخیره</button>`);
+    } else if (a === 'del-policy') {
+      await apiRequest('DELETE', `/api/v1/admin/policies/${encodeURIComponent(btn.dataset.id)}`);
+      toast('سیاست حذف شد.'); await loadAdminTab('policies');
+    } else if (a === 'admin-ledger-filter') { state.adminLedgerFilter = btn.dataset.filter; await loadAdminTab('ledger'); }
+    else if (a === 'open-add-provider-modal') {
+      openModal('اتصال تامین‌کننده جدید', `
+        <form id="addProvForm" class="stack">
+          <div class="grid-2"><div class="field"><label class="label">شناسه (id)</label><input id="apId" class="input mono" placeholder="azkivam" required /></div><div class="field"><label class="label">کد</label><input id="apCode" class="input mono" placeholder="AZKI-IR" required /></div></div>
+          <div class="field"><label class="label">نام</label><input id="apName" class="input" required /></div>
+          <div class="field"><label class="label">Base URL (HTTPS)</label><input id="apUrl" class="input mono" type="url" value="https://api.partner.ir/v1" required /></div>
+          <div class="grid-2"><div class="field"><label class="label">کارمزد (bps)</label><input id="apFee" class="input tnum" type="number" value="120" required /></div><div class="field"><label class="label">احراز اصالت</label><input id="apAuth" class="input mono" value="OAuth2 + HMAC-SHA256" required /></div></div>
+        </form>
+      `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="addProvForm" class="btn btn-primary">ثبت آداپتور</button>`);
+    } else if (a === 'edit-provider') {
+      const pr = state.adminProviders.find((x) => x.id === btn.dataset.id);
+      if (pr) openModalObj(buildEditProviderModal(pr));
+    } else if (a === 'del-provider') {
+      const res = await apiRequest('DELETE', `/api/v1/admin/providers/${encodeURIComponent(btn.dataset.id)}`);
+      toast(res.disabled ? 'تامین‌کننده دارای تراکنش است و غیرفعال شد.' : 'تامین‌کننده حذف شد.');
+      await loadAdminTab('providers_api');
+    } else if (a === 'admin-recon-filter') { state.adminReconFilter = btn.dataset.status; await loadAdminTab('reconciliation'); }
+    else if (a === 'open-new-recon-modal') openModalObj(buildNewReconModal());
+    else if (a === 'resolve-recon') {
+      await apiRequest('POST', `/api/v1/admin/reconciliations/${encodeURIComponent(btn.dataset.id)}/resolve`, { resolution_note: 'تطبیق نهایی' });
+      toast('مغایرت بسته شد.'); await loadAdminTab('reconciliation');
+    } else if (a === 'del-recon') {
+      await apiRequest('DELETE', `/api/v1/admin/reconciliations/${encodeURIComponent(btn.dataset.id)}`);
+      toast('رکورد مغایرت حذف شد.'); await loadAdminTab('reconciliation');
+    } else if (a === 'settle-payroll') {
+      const res = await apiRequest('POST', '/api/v1/admin/payroll/settle', { period_label: 'دی ۱۴۰۵' });
+      toast(`بسته ${res.batch_id} تسویه شد.`); await loadAdminTab('payroll');
+    } else if (a === 'open-new-appendix-modal') openModalObj(buildNewAppendixModal());
+    else if (a === 'edit-appendix') {
+      const it = state.adminAppendix.find((x) => x.id === Number(btn.dataset.id));
+      if (it) openModal(`ویرایش ردیف ${toFa(it.id)}`, `
+        <form id="appendixForm" class="stack">
+          <input type="hidden" id="axId" value="${it.id}" />
+          <div class="field"><label class="label">مبلغ برآورد (تومان)</label><input id="axAmount" class="input tnum" type="number" min="0" value="${it.estimated_amount_toman}" required /></div>
+          <div class="field"><label class="label">وضعیت</label><select id="axStatus" class="select"><option value="pending_rfq" ${it.status === 'pending_rfq' ? 'selected' : ''}>در انتظار استعلام</option><option value="estimated" ${it.status === 'estimated' ? 'selected' : ''}>برآورد اولیه</option><option value="approved" ${it.status === 'approved' ? 'selected' : ''}>تصویب‌شده</option></select></div>
+          <div class="field"><label class="label">یادداشت</label><textarea id="axNotes" class="textarea">${escapeHtml(it.notes)}</textarea></div>
+        </form>
+      `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="appendixForm" class="btn btn-primary">ذخیره</button>`);
+    } else if (a === 'del-appendix') {
+      await apiRequest('DELETE', `/api/v1/admin/financial-appendix/${btn.dataset.id}`);
+      toast('ردیف حذف شد.'); await loadAdminTab('financial_appendix');
+    }
+    // Reports
+    else if (a === 'select-report') { state.reportKey = btn.dataset.key; await loadAdminTab('reports'); }
+    else if (a === 'print-report') window.print();
+    // SMS & Reminders & Notifications Admin
+    else if (a === 'sms-subtab') { state.smsSubTab = btn.dataset.sub; render(); }
+    else if (a === 'open-sms-tpl-modal') openModalObj(buildSmsTplModal(null));
+    else if (a === 'edit-sms-tpl') {
+      const t = (state.smsData?.templates || []).find((x) => x.id === Number(btn.dataset.id));
+      if (t) openModalObj(buildSmsTplModal(t));
+    } else if (a === 'del-sms-tpl') {
+      await apiRequest('DELETE', `/api/v1/admin/sms/templates/${btn.dataset.id}`);
+      toast('الگو حذف شد.'); await loadAdminTab('sms_notifications');
+    } else if (a === 'open-reminder-modal') openModalObj(buildReminderModal());
+    else if (a === 'toggle-reminder') {
+      await apiRequest('PUT', `/api/v1/admin/reminders/${btn.dataset.id}`, { is_active: btn.dataset.active === '1' });
+      toast('وضعیت یادآور تغییر کرد.'); await loadAdminTab('sms_notifications');
+    } else if (a === 'del-reminder') {
+      await apiRequest('DELETE', `/api/v1/admin/reminders/${btn.dataset.id}`);
+      toast('قاعده یادآور حذف شد.'); await loadAdminTab('sms_notifications');
+    } else if (a === 'run-reminders-now') {
+      const res = await apiRequest('POST', '/api/v1/admin/reminders/run');
+      toast(`ارسال انجام شد: ${res.sms_sent} پیامک و ${res.notifications_created} اعلان.`);
+      await loadAdminTab('sms_notifications');
+    } else if (a === 'del-notif') {
+      await apiRequest('DELETE', `/api/v1/admin/notifications/${encodeURIComponent(btn.dataset.id)}`);
+      toast('اعلان حذف شد.'); await loadAdminTab('sms_notifications');
+    }
+    // Email Marketing Admin
+    else if (a === 'email-subtab') { state.emailSubTab = btn.dataset.sub; render(); }
+    else if (a === 'open-email-tpl-modal') openModalObj(buildEmailTplModal(null));
+    else if (a === 'edit-email-tpl') {
+      const t = (state.emailData?.templates || []).find((x) => x.id === Number(btn.dataset.id));
+      if (t) openModalObj(buildEmailTplModal(t));
+    } else if (a === 'del-email-tpl') {
+      await apiRequest('DELETE', `/api/v1/admin/email/templates/${btn.dataset.id}`);
+      toast('قالب ایمیل حذف شد.'); await loadAdminTab('email_marketing');
+    } else if (a === 'open-campaign-modal') openModalObj(buildCampaignModal(state.emailData?.templates || [], state.orgUnits));
+    else if (a === 'send-campaign') {
+      const res = await apiRequest('POST', `/api/v1/admin/email/campaigns/${encodeURIComponent(btn.dataset.id)}/send`);
+      toast(`کمپین ارسال شد: ${res.sent} از ${res.recipients}`);
+      await loadAdminTab('email_marketing');
+    } else if (a === 'del-campaign') {
+      await apiRequest('DELETE', `/api/v1/admin/email/campaigns/${encodeURIComponent(btn.dataset.id)}`);
+      toast('کمپین حذف شد.'); await loadAdminTab('email_marketing');
+    }
+    // Support Admin
+    else if (a === 'support-subtab') { state.supportSubTab = btn.dataset.sub; render(); }
+    else if (a === 'open-faq-modal') openModalObj(buildFaqModal(null));
+    else if (a === 'edit-faq') {
+      const f = (state.supportAdminData?.faqs || []).find((x) => x.id === Number(btn.dataset.id));
+      if (f) openModalObj(buildFaqModal(f));
+    } else if (a === 'del-faq') {
+      await apiRequest('DELETE', `/api/v1/admin/support/faqs/${btn.dataset.id}`);
+      toast('پرسش حذف شد.'); await loadAdminTab('support_admin');
+    } else if (a === 'open-ticket-modal') {
+      const t = (state.supportAdminData?.tickets || []).find((x) => x.id === btn.dataset.id);
+      if (t) openModalObj(buildTicketModal(t));
+    } else if (a === 'del-ticket') {
+      await apiRequest('DELETE', `/api/v1/admin/support/tickets/${encodeURIComponent(btn.dataset.id)}`);
+      toast('تیکت حذف شد.'); await loadAdminTab('support_admin');
+    }
+    // RBAC Admin
+    else if (a === 'rbac-subtab') { state.rbacSubTab = btn.dataset.sub; render(); }
+    else if (a === 'open-role-modal') openModalObj(buildRoleModal(state.rbacData?.permission_catalog || [], null));
+    else if (a === 'edit-role') {
+      const r = (state.rbacData?.roles || []).find((x) => x.id === btn.dataset.id);
+      if (r) openModalObj(buildRoleModal(state.rbacData?.permission_catalog || [], r));
+    } else if (a === 'del-role') {
+      await apiRequest('DELETE', `/api/v1/admin/roles/${encodeURIComponent(btn.dataset.id)}`);
+      toast('نقش حذف شد.'); await loadAdminTab('rbac_admin');
+    } else if (a === 'open-admin-user-modal') openModalObj(buildAdminUserModal(state.rbacData?.roles || [], state.orgUnits));
+    else if (a === 'unlock-admin-user') {
+      await apiRequest('POST', `/api/v1/admin/users/${encodeURIComponent(btn.dataset.id)}/unlock`);
+      toast('قفل حساب برداشته شد.'); await loadAdminTab('rbac_admin');
+    } else if (a === 'del-admin-user') {
+      await apiRequest('DELETE', `/api/v1/admin/users/${encodeURIComponent(btn.dataset.id)}`);
+      toast('کاربر غیرفعال شد.'); await loadAdminTab('rbac_admin');
+    }
+    // Audit & Sandbox
+    else if (a === 'admin-audit-filter') { state.adminAuditFilter = btn.dataset.level; await loadAdminTab('audit'); }
+    else if (a === 'verify-audit-chain') {
+      state.auditVerifyResult = await apiRequest('GET', '/api/v1/admin/audit/verify');
+      toast(state.auditVerifyResult.valid ? 'زنجیره ممیزی سالم است.' : 'تغییر غیرمجاز شناسایی شد!', state.auditVerifyResult.valid ? 'success' : 'error');
+      render();
+    } else if (a === 'revoke-admin-session') {
+      await apiRequest('POST', `/api/v1/admin/sessions/${encodeURIComponent(btn.dataset.id)}/revoke`);
+      toast('نشست باطل شد.'); await loadAdminTab('audit');
+    } else if (a === 'sb-tab') {
+      state.sandboxTab = btn.dataset.tab;
+      state.sidebarOpen = false;
+      render();
+    } else if (a === 'toggle-sb-group') {
+      const g = btn.dataset.group;
+      const curEl = btn.closest('.sb-group');
+      const currentlyOpen = curEl ? curEl.classList.contains('open') : false;
+      state.openSandboxGroups[g] = !currentlyOpen;
+      render();
+    } else if (a === 'sb-fill-alias') {
+      state.sandbox.providerId = btn.dataset.prov;
+      state.sandbox.aliasId = btn.dataset.alias;
+      state.sandbox.idempotencyKey = `INQ-${Math.floor(100000 + Math.random() * 899999)}`;
+      render();
+    } else if (a === 'sb-run') await runSandboxInquiry(btn.dataset.mode);
+  } catch (e) {
+    toast(e.message || 'خطا در اجرای عملیات', 'error');
+  }
+});
+
+// Delegated Form Submissions
+document.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  try {
+    if (f.id === 'supportChatForm') {
+      const inp = document.getElementById('supportChatInput');
+      const msg = inp.value.trim();
+      if (!msg) return;
+      state.supportChat.push({ sender_type: 'user', body: msg });
+      inp.value = '';
+      renderWidgets();
+      const res = await apiRequest('POST', '/api/v1/support/chat', { message: msg });
+      state.supportChat.push({ sender_type: 'auto', body: res.answer, suggest_escalate: res.suggest_escalate });
+      renderWidgets();
+    } else if (f.id === 'supportEscalateForm') {
+      const res = await apiRequest('POST', '/api/v1/support/tickets', {
+        requester_name: document.getElementById('supName').value.trim(),
+        contact_phone: document.getElementById('supPhone').value.trim(),
+        contact_email: document.getElementById('supEmail').value.trim(),
+        subject: document.getElementById('supSubject').value.trim(),
+        priority: document.getElementById('supPriority').value,
+        message: document.getElementById('supMessage').value.trim(),
+        transcript: state.supportChat,
+      });
+      state.supportChat = [];
+      state.supportMode = 'chat';
+      state.supportOpen = false;
+      toast(`درخواست ثبت و با کد ${res.ticket_id} به پشتیبانی ارجاع شد.`);
+      renderWidgets();
+    } else if (f.id === 'empRegisterForm') {
+      const res = await apiRequest('POST', '/api/v1/auth/employee/register', {
+        full_name: document.getElementById('regName').value.trim(),
+        national_id: document.getElementById('regNat').value.trim(),
+        mobile: document.getElementById('regMob').value.trim(),
+        department: document.getElementById('regDept').value.trim(),
+        job_title: document.getElementById('regTitle').value.trim(),
+      });
+      toast(`درخواست ثبت شد (${res.request_id}).`);
+      state.empLogin.mode = 'login';
+      render();
+    } else if (f.id === 'empOtpReqForm') {
+      const identifier = document.getElementById('empIdentifier').value.trim();
+      const res = await apiRequest('POST', '/api/v1/auth/employee/request-otp', { identifier });
+      state.empLogin = { mode: 'login', step: 2, identifier, challengeId: res.challenge_id, maskedMobile: res.masked_mobile, devOtp: res.dev_otp_code || '' };
+      toast('کد یکبار مصرف صادر شد.', 'info'); render();
+    } else if (f.id === 'empOtpVerifyForm') {
+      const res = await apiRequest('POST', '/api/v1/auth/employee/verify-otp', { challenge_id: state.empLogin.challengeId, otp_code: document.getElementById('empOtpCode').value.trim() });
+      state.user = res.user; state.empLogin.step = 1; state.empLogin.devOtp = ''; setCsrfToken(res.user.csrf_token);
+      toast('احراز هویت انجام شد.'); await navigate('employee');
+    } else if (f.id === 'adminForgotForm') {
+      const res = await apiRequest('POST', '/api/v1/auth/admin/forgot-password', { email: document.getElementById('afEmail').value.trim() });
+      if (res.dev_reset_token) state.adminLogin.resetToken = res.dev_reset_token;
+      toast(res.message, 'info'); render();
+    } else if (f.id === 'adminResetForm') {
+      const res = await apiRequest('POST', '/api/v1/auth/admin/reset-password', { token: document.getElementById('arToken').value.trim(), new_password: document.getElementById('arPwd').value });
+      state.adminLogin.mode = 'login'; state.adminLogin.resetToken = '';
+      toast(res.message); render();
+    } else if (f.id === 'adminLoginForm') {
+      const res = await apiRequest('POST', '/api/v1/auth/admin/login', {
+        email: document.getElementById('adminEmail').value.trim(),
+        password: document.getElementById('adminPassword').value,
+        totp_code: document.getElementById('adminTotp').value.trim(),
+      });
+      state.user = res.user; setCsrfToken(res.user.csrf_token);
+      state.adminTab = getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
+      toast('ورود تایید شد.'); await navigate('admin');
+    } else if (f.id === 'purchaseInitForm') {
+      const res = await apiRequest('POST', '/api/v1/employee/purchase/initiate', {
+        provider_id: document.getElementById('pProviderId').value,
+        merchant_name: document.getElementById('pMerchant').value.trim(),
+        merchandise_group: document.getElementById('pGroup').value,
+        channel: document.getElementById('pChannel').value,
+        amount_toman: Number(document.getElementById('pAmount').value),
+        installment_count: Number(document.getElementById('pInst').value),
+      }, { 'Idempotency-Key': `EMP-PUR-${Date.now()}` });
+      closeModal(); state.empTab = 'transactions';
+      toast(`رزرو ثبت شد — تیکت: ${res.adapter_trace.ticket_or_token}`);
+      await loadEmployeeData();
+    } else if (f.id === 'empNewTicketForm') {
+      const res = await apiRequest('POST', '/api/v1/employee/tickets', {
+        subject: document.getElementById('etSubj').value.trim(),
+        category: document.getElementById('etCat').value,
+        priority: document.getElementById('etPrio').value,
+        message: document.getElementById('etMsg').value.trim(),
+      });
+      f.reset();
+      toast(`تیکت ${res.ticket_id} ثبت شد.`);
+      await loadEmployeeData();
+    } else if (f.id === 'empTicketReplyForm') {
+      await apiRequest('POST', `/api/v1/employee/tickets/${encodeURIComponent(document.getElementById('etrId').value)}/reply`, {
+        body: document.getElementById('etrBody').value.trim(),
+      });
+      closeModal();
+      toast('پاسخ شما ثبت شد.');
+      await loadEmployeeData();
+    } else if (f.id === 'addEventForm') {
+      await apiRequest('POST', '/api/v1/admin/calendar/events', {
+        jalali_month: Number(document.getElementById('evMonth').value),
+        jalali_day: Number(document.getElementById('evDay').value),
+        event_type: document.getElementById('evType').value,
+        title: document.getElementById('evTitle').value.trim(),
+      });
+      toast('مناسبت ثبت شد.');
+      await loadAdminTab('calendar_admin');
+      await loadPublicData();
+    } else if (f.id === 'addHadithForm') {
+      await apiRequest('POST', '/api/v1/admin/calendar/hadiths', {
+        text: document.getElementById('hdText').value.trim(),
+        source: document.getElementById('hdSource').value.trim(),
+      });
+      toast('حدیث ثبت شد.');
+      await loadAdminTab('calendar_admin');
+      await loadPublicData();
+    } else if (f.id === 'empDisputeForm') {
+      const res = await apiRequest('POST', '/api/v1/employee/disputes', {
+        provider_id: document.getElementById('disputeProvider').value,
+        tx_id: document.getElementById('disputeTxId').value.trim() || undefined,
+        reason: document.getElementById('disputeReason').value.trim(),
+      });
+      f.reset(); toast(`گزارش مغایرت ثبت شد (${res.reconciliation_id}).`);
+    } else if (f.id === 'orgUnitForm') {
+      const oid = document.getElementById('ouId').value.trim();
+      const payload = {
+        name: document.getElementById('ouName').value.trim(),
+        code: document.getElementById('ouCode').value.trim().toUpperCase(),
+        unit_type: document.getElementById('ouType').value,
+        parent_id: document.getElementById('ouParent').value,
+        manager_name: document.getElementById('ouMgr').value.trim(),
+        sort_order: Number(document.getElementById('ouSort').value || 10),
+        description: document.getElementById('ouDesc').value.trim(),
+      };
+      if (oid) {
+        const res = await apiRequest('PUT', `/api/v1/admin/org-units/${encodeURIComponent(oid)}`, payload);
+        toast(res.synced_employees > 0 ? `واحد ویرایش و ${toFa(res.synced_employees)} کارمند همگام‌سازی شدند.` : 'واحد سازمانی به‌روزرسانی شد.');
+      } else {
+        await apiRequest('POST', '/api/v1/admin/org-units', payload);
+        toast('واحد سازمانی جدید ثبت شد.');
+      }
+      closeModal();
+      await loadAdminTab('org_chart');
+    } else if (f.id === 'addEmpForm') {
+      await apiRequest('POST', '/api/v1/admin/employees', {
+        full_name: document.getElementById('aeName').value.trim(),
+        national_id: document.getElementById('aeNat').value.trim(),
+        mobile: document.getElementById('aeMob').value.trim(),
+        department: document.getElementById('aeDept').value.trim(),
+        policy_id: document.getElementById('aePolicy').value,
+        total_limit_toman: Number(document.getElementById('aeLimit').value),
+      });
+      closeModal(); toast('کارمند جدید ثبت شد.'); await loadAdminTab('employees');
+    } else if (f.id === 'editEmpForm') {
+      await apiRequest('PUT', `/api/v1/admin/employees/${encodeURIComponent(document.getElementById('eeId').value)}`, {
+        full_name: document.getElementById('eeName').value.trim(),
+        department: document.getElementById('eeDept').value.trim(),
+        job_title: document.getElementById('eeTitle').value.trim(),
+        valid_until: document.getElementById('eeValid').value.trim(),
+        policy_id: document.getElementById('eePol').value,
+        total_limit_toman: Number(document.getElementById('eeLimit').value),
+      });
+      closeModal(); toast('مشخصات کارمند به‌روزرسانی شد.'); await loadAdminTab('employees');
+    } else if (f.id === 'allocForm') {
+      const allocations = {};
+      f.querySelectorAll('[data-alloc-pid]').forEach((i) => { allocations[i.dataset.allocPid] = Number(i.value); });
+      await apiRequest('PUT', `/api/v1/admin/employees/${encodeURIComponent(document.getElementById('alEmpId').value)}/allocations`, { allocations });
+      closeModal(); toast('سهمیه‌بندی ذخیره شد.'); await loadAdminTab('employees');
+    } else if (f.id === 'newPolicyForm') {
+      await apiRequest('POST', '/api/v1/admin/policies', {
+        id: document.getElementById('npId').value.trim(),
+        name: document.getElementById('npName').value.trim(),
+        max_limit_toman: Number(document.getElementById('npLimit').value),
+        duration_months: Number(document.getElementById('npDur').value),
+        legal_model: document.getElementById('npLegal').value.trim(),
+        settlement_mode: document.getElementById('npMode').value,
+      });
+      closeModal(); toast('سیاست جدید ایجاد شد.'); await loadAdminTab('policies');
+    } else if (f.id === 'policyForm') {
+      await apiRequest('PUT', `/api/v1/admin/policies/${encodeURIComponent(document.getElementById('pfId').value)}`, {
+        max_limit_toman: Number(document.getElementById('pfLimit').value),
+        duration_months: Number(document.getElementById('pfMonths').value),
+        settlement_mode: document.getElementById('pfMode').value,
+      });
+      closeModal(); toast('سیاست به‌روزرسانی شد.'); await loadAdminTab('policies');
+    } else if (f.id === 'addProvForm') {
+      await apiRequest('POST', '/api/v1/admin/providers', {
+        id: document.getElementById('apId').value.trim().toLowerCase(),
+        code: document.getElementById('apCode').value.trim().toUpperCase(),
+        name: document.getElementById('apName').value.trim(),
+        base_url: document.getElementById('apUrl').value.trim(),
+        fee_bps: Number(document.getElementById('apFee').value),
+        auth_scheme: document.getElementById('apAuth').value.trim(),
+      });
+      closeModal(); toast('تامین‌کننده جدید افزوده شد.'); await loadAdminTab('providers_api');
+    } else if (f.id === 'editProvForm') {
+      await apiRequest('PUT', `/api/v1/admin/providers/${encodeURIComponent(document.getElementById('epId').value)}`, {
+        name: document.getElementById('epName').value.trim(),
+        status: document.getElementById('epStatus').value,
+        base_url: document.getElementById('epUrl').value.trim(),
+        fee_bps: Number(document.getElementById('epFee').value),
+        auth_scheme: document.getElementById('epAuth').value.trim(),
+        requires_delivery_confirm: document.getElementById('epDeliv').checked,
+      });
+      closeModal(); toast('تامین‌کننده به‌روزرسانی شد.'); await loadAdminTab('providers_api');
+    } else if (f.id === 'newReconForm') {
+      await apiRequest('POST', '/api/v1/admin/reconciliations', {
+        provider_id: document.getElementById('nrProv').value,
+        tx_id: document.getElementById('nrTx').value.trim(),
+        rasa_amount_toman: Number(document.getElementById('nrRasa').value),
+        provider_amount_toman: Number(document.getElementById('nrProvAmt').value),
+        reason: document.getElementById('nrReason').value.trim(),
+      });
+      closeModal(); toast('مورد مغایرت ثبت شد.'); await loadAdminTab('reconciliation');
+    } else if (f.id === 'newAppendixForm') {
+      await apiRequest('POST', '/api/v1/admin/financial-appendix', {
+        item_title: document.getElementById('naTitle').value.trim(),
+        estimation_basis: document.getElementById('naBasis').value.trim(),
+        owner_unit: document.getElementById('naOwner').value.trim(),
+        estimated_amount_toman: Number(document.getElementById('naAmt').value),
+      });
+      closeModal(); toast('قلم مالی اضافه شد.'); await loadAdminTab('financial_appendix');
+    } else if (f.id === 'appendixForm') {
+      await apiRequest('PUT', `/api/v1/admin/financial-appendix/${document.getElementById('axId').value}`, {
+        estimated_amount_toman: Number(document.getElementById('axAmount').value),
+        status: document.getElementById('axStatus').value,
+        notes: document.getElementById('axNotes').value.trim(),
+      });
+      closeModal(); toast('ردیف مالی به‌روزرسانی شد.'); await loadAdminTab('financial_appendix');
+    } else if (f.id === 'smsSettingsForm') {
+      await apiRequest('PUT', '/api/v1/admin/sms/settings', {
+        active_provider: document.getElementById('smsProvider').value,
+        mode: document.getElementById('smsMode').value,
+        enabled: document.getElementById('smsEnabled').checked,
+        kavenegar_api_key: document.getElementById('smsKvnKey').value.trim(),
+        kavenegar_sender: document.getElementById('smsKvnSender').value.trim(),
+        melipayamak_username: document.getElementById('smsMpyUser').value.trim(),
+        melipayamak_password: document.getElementById('smsMpyPass').value.trim(),
+        melipayamak_sender: document.getElementById('smsMpySender').value.trim(),
+      });
+      toast('تنظیمات درگاه پیامک ذخیره شد.'); await loadAdminTab('sms_notifications');
+    } else if (f.id === 'smsTestForm') {
+      const toks = document.getElementById('smsTestTokens').value.split(';').map((s) => s.trim()).filter(Boolean);
+      state.smsTestResult = await apiRequest('POST', '/api/v1/admin/sms/test', {
+        receptor: document.getElementById('smsTestPhone').value.trim(),
+        event_key: document.getElementById('smsTestEvent').value,
+        tokens: toks,
+      });
+      toast('آزمون پیامک اجرا شد.'); await loadAdminTab('sms_notifications');
+    } else if (f.id === 'smsTplForm') {
+      const tid = document.getElementById('stId').value;
+      const payload = {
+        event_key: document.getElementById('stKey').value.trim(),
+        title: document.getElementById('stTitle').value.trim(),
+        kavenegar_template: document.getElementById('stKvn').value.trim(),
+        melipayamak_body_id: document.getElementById('stMpy').value.trim(),
+        raw_text: document.getElementById('stRaw').value.trim(),
+        use_pattern: document.getElementById('stPattern').checked,
+        is_active: document.getElementById('stActive').checked,
+      };
+      if (tid) await apiRequest('PUT', `/api/v1/admin/sms/templates/${tid}`, payload);
+      else await apiRequest('POST', '/api/v1/admin/sms/templates', payload);
+      closeModal(); toast('الگوی پیامک ذخیره شد.'); await loadAdminTab('sms_notifications');
+    } else if (f.id === 'reminderForm') {
+      await apiRequest('POST', '/api/v1/admin/reminders', {
+        title: document.getElementById('rmTitle').value.trim(),
+        trigger_type: document.getElementById('rmType').value,
+        offset_days: Number(document.getElementById('rmDays').value),
+        channel_sms: document.getElementById('rmSms').checked,
+        channel_email: document.getElementById('rmEmail').checked,
+        channel_inapp: document.getElementById('rmInApp').checked,
+      });
+      closeModal(); toast('قاعده یادآور ثبت شد.'); await loadAdminTab('sms_notifications');
+    } else if (f.id === 'notifBroadcastForm') {
+      await apiRequest('POST', '/api/v1/admin/notifications/broadcast', {
+        recipient_type: document.getElementById('nbType').value,
+        recipient_id: document.getElementById('nbTarget').value.trim(),
+        category: document.getElementById('nbCat').value.trim(),
+        severity: document.getElementById('nbSev').value,
+        title: document.getElementById('nbTitle').value.trim(),
+        body: document.getElementById('nbBody').value.trim(),
+      });
+      toast('اعلان منتشر شد.'); await loadAdminTab('sms_notifications');
+    } else if (f.id === 'emailSettingsForm') {
+      await apiRequest('PUT', '/api/v1/admin/email/settings', {
+        smtp_host: document.getElementById('emHost').value.trim(),
+        smtp_port: Number(document.getElementById('emPort').value),
+        username: document.getElementById('emUser').value.trim(),
+        password: document.getElementById('emPass').value.trim(),
+        from_name: document.getElementById('emFromName').value.trim(),
+        from_email: document.getElementById('emFromEmail').value.trim(),
+        mode: document.getElementById('emMode').value,
+        use_tls: document.getElementById('emTls').checked,
+        enabled: document.getElementById('emEnabled').checked,
+      });
+      toast('تنظیمات SMTP ذخیره شد.'); await loadAdminTab('email_marketing');
+    } else if (f.id === 'emailTestForm') {
+      const res = await apiRequest('POST', '/api/v1/admin/email/test', {
+        to_email: document.getElementById('emTestTo').value.trim(),
+        subject: document.getElementById('emTestSubj').value.trim(),
+      });
+      toast(`ایمیل آزمایشی ثبت شد (${res.message_id}).`); await loadAdminTab('email_marketing');
+    } else if (f.id === 'emailTplForm') {
+      const tid = document.getElementById('etId').value;
+      const payload = {
+        template_key: document.getElementById('etKey').value.trim(),
+        name: document.getElementById('etName').value.trim(),
+        subject: document.getElementById('etSubj').value.trim(),
+        body_html: document.getElementById('etHtml').value,
+      };
+      if (tid) await apiRequest('PUT', `/api/v1/admin/email/templates/${tid}`, payload);
+      else await apiRequest('POST', '/api/v1/admin/email/templates', payload);
+      closeModal(); toast('قالب ایمیل ذخیره شد.'); await loadAdminTab('email_marketing');
+    } else if (f.id === 'campaignForm') {
+      await apiRequest('POST', '/api/v1/admin/email/campaigns', {
+        name: document.getElementById('cpName').value.trim(),
+        template_id: Number(document.getElementById('cpTpl').value),
+        segment_type: document.getElementById('cpSeg').value,
+        segment_value: document.getElementById('cpVal').value.trim(),
+      });
+      closeModal(); toast('کمپین ذخیره شد.'); await loadAdminTab('email_marketing');
+    } else if (f.id === 'supportSettingsForm') {
+      await apiRequest('PUT', '/api/v1/admin/support/settings', {
+        responder_title: document.getElementById('ssTitle').value.trim(),
+        working_hours: document.getElementById('ssHours').value.trim(),
+        welcome_message: document.getElementById('ssWelcome').value.trim(),
+        fallback_message: document.getElementById('ssFallback').value.trim(),
+        enabled: document.getElementById('ssEnabled').checked,
+      });
+      toast('تنظیمات پشتیبانی ذخیره شد.'); await loadAdminTab('support_admin');
+    } else if (f.id === 'faqForm') {
+      const fid = document.getElementById('fqId').value;
+      const payload = {
+        category: document.getElementById('fqCat').value.trim(),
+        keywords: document.getElementById('fqKeys').value.trim(),
+        question: document.getElementById('fqQ').value.trim(),
+        answer: document.getElementById('fqA').value.trim(),
+        is_public: document.getElementById('fqPub').checked,
+        is_active: document.getElementById('fqAct').checked,
+      };
+      if (fid) await apiRequest('PUT', `/api/v1/admin/support/faqs/${fid}`, payload);
+      else await apiRequest('POST', '/api/v1/admin/support/faqs', payload);
+      closeModal(); toast('پرسش متداول ذخیره شد.'); await loadAdminTab('support_admin');
+    } else if (f.id === 'ticketReplyForm') {
+      await apiRequest('POST', `/api/v1/admin/support/tickets/${encodeURIComponent(document.getElementById('trId').value)}/reply`, {
+        status: document.getElementById('trStatus').value,
+        body: document.getElementById('trBody').value.trim(),
+      });
+      closeModal(); toast('پاسخ ثبت شد.'); await loadAdminTab('support_admin');
+    } else if (f.id === 'roleForm') {
+      const isEdit = document.getElementById('rlIsEdit').value === '1';
+      const perms = Array.from(f.querySelectorAll('input[name="rlPerm"]:checked')).map((c) => c.value);
+      const rid = document.getElementById('rlId').value.trim();
+      const payload = {
+        id: rid,
+        name: document.getElementById('rlName').value.trim(),
+        description: document.getElementById('rlDesc').value.trim(),
+        permissions: perms,
+      };
+      if (isEdit) await apiRequest('PUT', `/api/v1/admin/roles/${encodeURIComponent(rid)}`, payload);
+      else await apiRequest('POST', '/api/v1/admin/roles', payload);
+      closeModal(); toast('نقش و مجوزها ذخیره شد.'); await loadAdminTab('rbac_admin');
+    } else if (f.id === 'adminUserForm') {
+      await apiRequest('POST', '/api/v1/admin/users', {
+        full_name: document.getElementById('auName').value.trim(),
+        email: document.getElementById('auEmail').value.trim(),
+        role: document.getElementById('auRole').value,
+        department: document.getElementById('auDept').value.trim(),
+        password: document.getElementById('auPwd').value,
+      });
+      closeModal(); toast('کاربر مدیریتی ایجاد شد.'); await loadAdminTab('rbac_admin');
+    }
+  } catch (e) {
+    toast(e.message || 'خطا در ثبت اطلاعات', 'error');
+  }
+});
+
+function startLiveClock() {
+  setInterval(() => {
+    const el = document.getElementById('liveTehranClock');
+    if (!el) return;
+    try {
+      const nowStr = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Tehran',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(new Date());
+      el.textContent = toFa(nowStr);
+    } catch { /* ignore */ }
+  }, 1000);
+}
+
+async function boot() {
+  const brandIcon = document.getElementById('brandIcon');
+  if (brandIcon) brandIcon.innerHTML = icon('shield');
+  startLiveClock();
+  render();
+  await loadPublicData();
+  try {
+    const me = await apiRequest('GET', '/api/v1/auth/me');
+    if (me?.user) {
+      state.user = me.user;
+      setCsrfToken(me.user.csrf_token);
+      await refreshNotifications();
+    }
+  } catch {
+    state.user = null;
+  }
+  render();
+}
+
+boot();

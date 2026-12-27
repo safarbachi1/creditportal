@@ -1,0 +1,21 @@
+# Secrets & local runtime state
+data/
+.env
+.env.*
+!.env.example
+*.key
+*.db
+*.db-wal
+*.db-shm
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Vercel & OS
+.vercel/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,40 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  security-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run automated security and provider flow tests
+        env:
+          RASA_ENV: test
+        run: python -m unittest discover -s tests -v
+
+      - name: Static security scan (Bandit)
+        run: |
+          pip install bandit
+          bandit -r backend -ll -ii
+
+      - name: Secret leak scan (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+
+      - name: Build container image (non-root verification)
+        run: |
+          docker build -f infra/Dockerfile -t rasa-credit-platform:${{ github.sha }} .
+          docker run --rm rasa-credit-platform:${{ github.sha }} id

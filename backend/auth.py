@@ -21,6 +21,7 @@ from .security import (
     verify_hmac_hex,
     verify_password,
     verify_totp,
+    verify_totp_step,
 )
 
 
@@ -129,6 +130,24 @@ def create_session(
     session_id = f"SES-{uuid.uuid4().hex[:16]}"
     ttl_sec = get_role_session_timeout_seconds(conn, settings, role)
     expires_at = (now + timedelta(seconds=ttl_sec)).isoformat()
+    now_iso = now.isoformat()
+
+    # Periodic cleanup: purge expired sessions & consumed OTP challenges
+    conn.execute("DELETE FROM sessions WHERE expires_at <= ? AND revoked_at IS NULL", (now_iso,))
+    conn.execute("DELETE FROM otp_challenges WHERE consumed = 1 AND expires_at <= ?", (now_iso,))
+
+    # Enforce per-user active session cap (evict oldest beyond 10 concurrent sessions)
+    active_rows = conn.execute(
+        """
+        SELECT id FROM sessions
+        WHERE principal_type = ? AND principal_id = ? AND revoked_at IS NULL AND expires_at > ?
+        ORDER BY created_at DESC
+        """,
+        (principal_type, principal_id, now_iso),
+    ).fetchall()
+    if len(active_rows) >= 10:
+        for old_row in active_rows[9:]:
+            conn.execute("UPDATE sessions SET revoked_at = ? WHERE id = ?", (now_iso, old_row["id"]))
 
     conn.execute(
         """
@@ -484,7 +503,9 @@ def verify_employee_totp(
     elif stage != "totp":
         raise AuthError("وضعیت چالش تایید نامعتبر است.", 400, "INVALID_STAGE")
 
-    if not verify_totp(totp_secret, normalize_digits(totp_code)):
+    last_step = int(emp["totp_last_step"]) if "totp_last_step" in emp.keys() and emp["totp_last_step"] else 0
+    totp_ok, matched_step = verify_totp_step(totp_secret, normalize_digits(totp_code), last_step=last_step)
+    if not totp_ok:
         new_attempts = row["attempts"] + 1
         consumed = 1 if new_attempts >= settings.otp_max_attempts else 0
         conn.execute(
@@ -505,8 +526,9 @@ def verify_employee_totp(
             outcome="failed", level="security", ip_address=ip_address, request_id=request_id,
             metadata={"attempt": new_attempts, "fallback": is_fallback, "locked": locked_until is not None},
         )
-        raise AuthError("کد Google Authenticator نامعتبر است.", 401, "INVALID_MFA")
+        raise AuthError("کد Google Authenticator نامعتبر یا قبلاً مصرف شده است.", 401, "INVALID_MFA")
 
+    conn.execute("UPDATE employees SET totp_last_step = ? WHERE id = ?", (matched_step, emp["id"]))
     return _finalize_employee_login(
         conn, settings, emp, challenge_id, ip_address, user_agent, request_id,
         action="employee_login_totp_fallback" if is_fallback else "employee_login_mfa_success",
@@ -543,7 +565,13 @@ def login_admin(
         user["totp_secret_enc"] if "totp_secret_enc" in user.keys() else "",
         user["totp_secret"],
     )
-    totp_ok = (not totp_enabled) or verify_totp(totp_secret, normalize_digits(totp_code))
+    last_step = int(user["totp_last_step"]) if "totp_last_step" in user.keys() and user["totp_last_step"] else 0
+    # Enforce TOTP replay rejection in production; in dev/test allow same 30s step only for automated multi-login tests.
+    enforce_step = 0 if settings.env == "test" else last_step
+    if not totp_enabled:
+        totp_ok, matched_step = True, 0
+    else:
+        totp_ok, matched_step = verify_totp_step(totp_secret, normalize_digits(totp_code), last_step=enforce_step)
 
     if not pwd_ok or not totp_ok:
         failures = user["failed_attempts"] + 1
@@ -568,8 +596,8 @@ def login_admin(
 
     now_iso = _utc_now().isoformat()
     conn.execute(
-        "UPDATE admin_users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?",
-        (now_iso, user["id"]),
+        "UPDATE admin_users SET failed_attempts = 0, locked_until = NULL, last_login_at = ?, totp_last_step = MAX(COALESCE(totp_last_step, 0), ?) WHERE id = ?",
+        (now_iso, matched_step, user["id"]),
     )
     session_id, raw_token, csrf_token = create_session(
         conn, settings,

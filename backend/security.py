@@ -234,16 +234,36 @@ def generate_totp(secret_b32: str, interval: int = 30, digits: int = 6, for_time
     return f"{code:0{digits}d}"
 
 
-def verify_totp(secret_b32: str, code: str, window: int = 1) -> bool:
+def verify_totp_step(
+    secret_b32: str,
+    code: str,
+    last_step: int = 0,
+    window: int = 1,
+) -> tuple[bool, int]:
+    """Verify RFC 6238 TOTP code with replay rejection (NIST SP 800-63B).
+
+    Returns (is_valid, matched_time_step). Rejects any step <= last_step.
+    """
     if not code or not re.fullmatch(r"\d{6}", code.strip()):
-        return False
-    now = int(time.time())
+        return False, 0
+    now_step = int(time.time() // 30)
     candidate = code.strip()
-    for step in range(-window, window + 1):
-        expected = generate_totp(secret_b32, for_time=now + step * 30)
+    matched_step = 0
+    ok = False
+    for delta in range(-window, window + 1):
+        step = now_step + delta
+        expected = generate_totp(secret_b32, for_time=step * 30)
         if hmac.compare_digest(expected, candidate):
-            return True
-    return False
+            ok = True
+            matched_step = step
+    if not ok or matched_step <= int(last_step or 0):
+        return False, 0
+    return True, matched_step
+
+
+def verify_totp(secret_b32: str, code: str, window: int = 1) -> bool:
+    ok, _ = verify_totp_step(secret_b32, code, last_step=0, window=window)
+    return ok
 
 
 def normalize_digits(text: str) -> str:

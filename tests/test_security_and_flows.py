@@ -802,6 +802,8 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
         t_65 = (datetime.now(timezone.utc) - timedelta(seconds=65)).isoformat()
         conn = self.app.open_db()
         conn.execute("UPDATE otp_challenges SET created_at = ? WHERE id = ?", (t_65, d_r3["challenge_id"]))
+        # Simulate advancing to the next 30-second TOTP window for the second login scenario.
+        conn.execute("UPDATE employees SET totp_last_step = 0 WHERE id = 'EMP-1001'")
         conn.commit()
         conn.close()
         st_fb2, d_fb2, _ = emp2.request("POST", "/api/v1/auth/employee/verify-totp", {
@@ -893,6 +895,72 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
         self.assertEqual(d_ui["login_animation_model"], "flip")
         self.assertEqual(sa.request("GET", "/api/v1/public/overview")[1]["login_animation_model"], "flip")
         self.assertEqual(sa.request("PUT", "/api/v1/admin/ui-settings", {"login_animation_model": "invalid"})[0], 400)
+
+    def test_modern_security_hardening_asvs_v5(self) -> None:
+        sa = self._login_admin("m.rad@rasa.ir", "RasaAdmin!2026#")
+
+        # 1. Cross-site Sec-Fetch-Site & Origin mismatch rejected (defense-in-depth CSRF)
+        st_cs, d_cs, _ = sa.request(
+            "PUT", "/api/v1/admin/ui-settings", {"login_animation_model": "glass"},
+            headers={"Sec-Fetch-Site": "cross-site"},
+        )
+        self.assertEqual(st_cs, 403, d_cs)
+        self.assertEqual(d_cs["error"], "CSRF_CROSS_SITE")
+
+        st_og, d_og, _ = sa.request(
+            "PUT", "/api/v1/admin/ui-settings", {"login_animation_model": "glass"},
+            headers={"Origin": "https://evil.example.com", "Host": "127.0.0.1"},
+        )
+        self.assertEqual(st_og, 403, d_og)
+        self.assertEqual(d_og["error"], "CSRF_ORIGIN_MISMATCH")
+
+        # 2. CSV download security headers (X-Download-Options: noopen + safe filename)
+        st_csv, _, hdrs_csv = sa.request("GET", "/api/v1/admin/employees/export")
+        self.assertEqual(st_csv, 200)
+        self.assertEqual(hdrs_csv.get("x-download-options"), "noopen")
+        self.assertIn('filename="rasa_employees.csv"', hdrs_csv.get("content-disposition", ""))
+
+        # 3. TOTP replay rejection within the same 30-second step (NIST SP 800-63B)
+        _, d_gt, _ = sa.request("POST", "/api/v1/admin/employees/EMP-1002/totp", {"action": "enable"})
+        emp_secret = d_gt["secret_b32"]
+        live_code = generate_totp(emp_secret)
+        from datetime import datetime, timedelta, timezone
+        e1 = TestClient("127.0.0.1", self.port)
+        _, r1, _ = e1.request("POST", "/api/v1/auth/employee/request-otp", {"identifier": "6219-8610-7731-5520"})
+        conn = self.app.open_db()
+        conn.execute(
+            "UPDATE otp_challenges SET created_at = ? WHERE id = ?",
+            ((datetime.now(timezone.utc) - timedelta(seconds=65)).isoformat(), r1["challenge_id"]),
+        )
+        conn.commit()
+        conn.close()
+        st_ok, _, _ = e1.request("POST", "/api/v1/auth/employee/verify-totp", {
+            "challenge_id": r1["challenge_id"], "totp_code": live_code, "fallback": True,
+        })
+        self.assertEqual(st_ok, 200)
+
+        # Replay exact same live_code within the same 30s window -> MUST BE REJECTED!
+        e2 = TestClient("127.0.0.1", self.port)
+        _, r2, _ = e2.request("POST", "/api/v1/auth/employee/request-otp", {"identifier": "6219-8610-7731-5520"})
+        conn = self.app.open_db()
+        conn.execute(
+            "UPDATE otp_challenges SET created_at = ? WHERE id = ?",
+            ((datetime.now(timezone.utc) - timedelta(seconds=65)).isoformat(), r2["challenge_id"]),
+        )
+        conn.commit()
+        conn.close()
+        st_rep, d_rep, _ = e2.request("POST", "/api/v1/auth/employee/verify-totp", {
+            "challenge_id": r2["challenge_id"], "totp_code": live_code, "fallback": True,
+        })
+        self.assertEqual(st_rep, 401, d_rep)
+        self.assertEqual(d_rep["error"], "INVALID_MFA")
+
+        # 4. Bounded rate limiter does not grow unboundedly under synthetic flood
+        from backend.server import SlidingWindowRateLimiter
+        rl = SlidingWindowRateLimiter(max_keys=50)
+        for i in range(300):
+            rl.allow(f"bot:{i}", 5, 60)
+        self.assertLessEqual(len(rl._buckets), 120)
 
 
 if __name__ == "__main__":

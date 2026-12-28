@@ -219,5 +219,5 @@ def _execute_http_json(
             status_code=502,
             status_text=f"network_error: {type(exc).__name__}",
             request_preview=preview,
-            response_preview={"error": str(exc)[:200]},
+            response_preview={"error": "gateway_unreachable", "code": type(exc).__name__},
         )

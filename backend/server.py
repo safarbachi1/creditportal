@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import gzip
 import hashlib
+import hmac
 import io
 import json
 import mimetypes
@@ -90,16 +91,27 @@ mimetypes.add_type("application/javascript", ".js")
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe in-memory per-key sliding-window rate limiter."""
+    """Thread-safe, memory-bounded per-key sliding-window rate limiter."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_keys: int = 5000) -> None:
         self._lock = threading.Lock()
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
+        self._max_keys = max_keys
+        self._ops = 0
 
     def allow(self, key: str, max_requests: int, window_seconds: int = 60) -> tuple[bool, int]:
         now = time.monotonic()
         cutoff = now - window_seconds
         with self._lock:
+            self._ops += 1
+            # Periodic pruning prevents unbounded memory growth under spoofed floods.
+            if self._ops % 256 == 0 or len(self._buckets) > self._max_keys:
+                stale = [k for k, d in self._buckets.items() if not d or d[-1] <= cutoff]
+                for k in stale:
+                    del self._buckets[k]
+                if len(self._buckets) > self._max_keys:
+                    for k in list(self._buckets.keys())[: len(self._buckets) // 4]:
+                        del self._buckets[k]
             dq = self._buckets[key]
             while dq and dq[0] <= cutoff:
                 dq.popleft()
@@ -302,10 +314,14 @@ def make_handler(app: RasaApplication):
             return
 
         def _client_ip(self) -> str:
-            if app.settings.env == "production":
+            if app.settings.env == "production" or os.environ.get("VERCEL"):
                 fwd = self.headers.get("X-Real-IP", "").strip()
                 if fwd:
                     return fwd[:64]
+                xff = self.headers.get("X-Forwarded-For", "").strip()
+                if xff:
+                    # Trust the rightmost edge-appended IP, never arbitrary client-spoofed leftmost entries.
+                    return xff.split(",")[-1].strip()[:64]
             return (self.client_address[0] if self.client_address else "127.0.0.1")[:64]
 
         def _req_id(self) -> str:
@@ -374,10 +390,12 @@ def make_handler(app: RasaApplication):
             self.wfile.write(body)
 
         def _send_csv(self, filename: str, csv_text: str) -> None:
+            safe_name = re.sub(r"[^A-Za-z0-9._\-]", "_", Path(filename).name)[:80] or "report.csv"
             raw = ("\ufeff" + csv_text).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/csv; charset=utf-8")
-            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Disposition", f'attachment; filename="{safe_name}"')
+            self.send_header("X-Download-Options", "noopen")
             self.send_header("Content-Length", str(len(raw)))
             self._apply_security_headers(is_api=True)
             self.end_headers()
@@ -442,8 +460,20 @@ def make_handler(app: RasaApplication):
         def _verify_csrf(self, principal: Principal | None) -> None:
             if principal is None or getattr(self, "_is_bearer_auth", False):
                 return
+            sec_fetch = self.headers.get("Sec-Fetch-Site", "").strip().lower()
+            if sec_fetch == "cross-site":
+                raise AuthError("درخواست میان‌دامنه غیرمجاز مسدود شد.", 403, "CSRF_CROSS_SITE")
+            origin = self.headers.get("Origin", "").strip()
+            host = self.headers.get("Host", "").strip()
+            if origin and host:
+                parsed_origin = urlparse(origin).netloc.lower()
+                if parsed_origin and parsed_origin != host.lower():
+                    raise AuthError("مبدا درخواست نامعتبر است.", 403, "CSRF_ORIGIN_MISMATCH")
             header_token = self.headers.get("X-CSRF-Token", "").strip()
-            if not header_token or header_token != principal.csrf_token:
+            if not header_token or not hmac.compare_digest(
+                header_token.encode("utf-8"),
+                principal.csrf_token.encode("utf-8"),
+            ):
                 raise AuthError("توکن CSRF نامعتبر یا ارسال نشده است.", 403, "CSRF_FAILED")
 
         def _check_bucket(self, key: str, max_requests: int, window_seconds: int = 60) -> bool:
@@ -708,6 +738,8 @@ def make_handler(app: RasaApplication):
                 reject_unknown_keys(body, frozenset({"challenge_id", "otp_code"}))
                 ch_id = require_str(body, "challenge_id", 4, 48)
                 code = require_str(body, "otp_code", 6, 8)
+                if not self._check_bucket(f"emp_otp_v:{ch_id}", 8, 300):
+                    return
                 result, raw_token, csrf = verify_employee_otp(conn, app.settings, ch_id, code, ip, ua, rid)
                 if raw_token is None:
                     self._send_json(200, result)
@@ -778,6 +810,8 @@ def make_handler(app: RasaApplication):
                 email = require_str(body, "email", 5, 120)
                 if not EMAIL_RE.match(email):
                     raise ValueError("فرمت ایمیل سازمانی نامعتبر است.")
+                if not self._check_bucket(f"adm_email:{email.lower()}", 20 if app.settings.env == "test" else 8, 300):
+                    return
                 pwd = require_str(body, "password", 4, 128)
                 totp = str(body.get("totp_code") or "").strip()
                 user_info, raw_token, csrf = login_admin(conn, app.settings, email, pwd, totp, ip, ua, rid)

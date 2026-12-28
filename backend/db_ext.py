@@ -259,6 +259,8 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
         conn.execute("ALTER TABLE employees ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT ''")
     if "totp_updated_at" not in emp_cols:
         conn.execute("ALTER TABLE employees ADD COLUMN totp_updated_at TEXT")
+    if "totp_last_step" not in emp_cols:
+        conn.execute("ALTER TABLE employees ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0")
 
     # Ensure admin_users encrypted TOTP columns exist and migrate any plaintext secrets.
     adm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(admin_users)").fetchall()}
@@ -268,6 +270,8 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
         conn.execute("ALTER TABLE admin_users ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT ''")
     if "totp_updated_at" not in adm_cols:
         conn.execute("ALTER TABLE admin_users ADD COLUMN totp_updated_at TEXT")
+    if "totp_last_step" not in adm_cols:
+        conn.execute("ALTER TABLE admin_users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0")
 
     # Ensure otp_challenges supports multi-step SMS -> TOTP MFA and 60s SMS fallback.
     ch_cols = {r["name"] for r in conn.execute("PRAGMA table_info(otp_challenges)").fetchall()}

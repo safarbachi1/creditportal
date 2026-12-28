@@ -76,6 +76,42 @@ def _is_locked(locked_until: str | None) -> bool:
         return False
 
 
+def get_role_session_timeout_seconds(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    role: str,
+) -> int:
+    try:
+        row = conn.execute(
+            "SELECT timeout_minutes FROM session_policies WHERE role = ?",
+            (role,),
+        ).fetchone()
+        if row:
+            mins = max(1, min(1440, int(row["timeout_minutes"])))
+            return mins * 60
+    except Exception:
+        pass
+    return max(60, int(settings.session_ttl_seconds))
+
+
+def get_session_timing(conn: sqlite3.Connection, settings: Settings, session_id: str, role: str) -> dict[str, Any]:
+    ttl_sec = get_role_session_timeout_seconds(conn, settings, role)
+    row = conn.execute("SELECT expires_at FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    now = _utc_now()
+    expires_at_str = row["expires_at"] if row else (now + timedelta(seconds=ttl_sec)).isoformat()
+    try:
+        exp_dt = datetime.fromisoformat(expires_at_str)
+    except ValueError:
+        exp_dt = now + timedelta(seconds=ttl_sec)
+        expires_at_str = exp_dt.isoformat()
+    remaining = max(0, int((exp_dt - now).total_seconds()))
+    return {
+        "session_expires_at": expires_at_str,
+        "session_remaining_seconds": remaining,
+        "session_timeout_minutes": max(1, round(ttl_sec / 60)),
+    }
+
+
 def create_session(
     conn: sqlite3.Connection,
     settings: Settings,
@@ -91,7 +127,8 @@ def create_session(
     token_hash = hash_token(raw_token)
     csrf_token = generate_opaque_token(24)
     session_id = f"SES-{uuid.uuid4().hex[:16]}"
-    expires_at = (now + timedelta(seconds=settings.session_ttl_seconds)).isoformat()
+    ttl_sec = get_role_session_timeout_seconds(conn, settings, role)
+    expires_at = (now + timedelta(seconds=ttl_sec)).isoformat()
 
     conn.execute(
         """
@@ -135,7 +172,7 @@ def resolve_session(conn: sqlite3.Connection, settings: Settings, raw_token: str
     except ValueError:
         return None
 
-    if now >= expires_at or (now - last_seen).total_seconds() > settings.session_idle_seconds:
+    if now >= expires_at:
         conn.execute("UPDATE sessions SET revoked_at = ? WHERE id = ?", (now.isoformat(), row["id"]))
         return None
 
@@ -302,6 +339,7 @@ def _finalize_employee_login(
         action=action, target_type="session", target_id=session_id,
         outcome="success", level="info", ip_address=ip_address, request_id=request_id,
     )
+    timing = get_session_timing(conn, settings, session_id, "employee")
     user_info = {
         "id": emp["id"],
         "full_name": emp["full_name"],
@@ -313,6 +351,7 @@ def _finalize_employee_login(
         "principal_type": "employee",
         "totp_enabled": bool(emp["totp_enabled"]) if "totp_enabled" in emp.keys() else False,
         "csrf_token": csrf_token,
+        **timing,
     }
     return user_info, raw_token, csrf_token
 
@@ -538,6 +577,7 @@ def login_admin(
         outcome="success", level="info", ip_address=ip_address, request_id=request_id,
     )
     perms = sorted(load_role_permissions(conn, user["role"]))
+    timing = get_session_timing(conn, settings, session_id, user["role"])
     user_info = {
         "id": user["id"],
         "email": user["email"],
@@ -547,5 +587,6 @@ def login_admin(
         "permissions": perms,
         "principal_type": "admin",
         "csrf_token": csrf_token,
+        **timing,
     }
     return user_info, raw_token, csrf_token

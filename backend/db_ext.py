@@ -276,6 +276,30 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
     if "sms_verified_at" not in ch_cols:
         conn.execute("ALTER TABLE otp_challenges ADD COLUMN sms_verified_at TEXT")
 
+    # Per-role session timeout policies (default: 10 minutes across all roles).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS session_policies (
+            role TEXT PRIMARY KEY,
+            timeout_minutes INTEGER NOT NULL DEFAULT 10 CHECK (timeout_minutes BETWEEN 1 AND 1440),
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    now_sp = datetime.now(timezone.utc).isoformat()
+    default_roles = ["employee", "superadmin", "hr", "finance", "it", "support", "auditor"]
+    try:
+        db_roles = [r["id"] for r in conn.execute("SELECT id FROM roles").fetchall()]
+        default_roles = list(dict.fromkeys(default_roles + db_roles))
+    except Exception:
+        pass
+    for rname in default_roles:
+        conn.execute(
+            "INSERT OR IGNORE INTO session_policies (role, timeout_minutes, updated_at) VALUES (?, 10, ?)",
+            (rname, now_sp),
+        )
+    conn.commit()
+
     if master_key:
         now_mig = datetime.now(timezone.utc).isoformat()
         legacy_admins = conn.execute(
@@ -451,7 +475,7 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
             ("ورود و امنیت", "آیا شناسه ۱۶ رقمی رسا به تنهایی برای ورود کافی است؟", "شناسه 16 رقمی ورود رمز عبور otp",
              "خیر. شناسه ۱۶ رقمی صرفاً شناسه داخلی کارمند در درگاه رسا است. ورود تنها با تایید رمز یکبار مصرف (OTP) یا ورود یکپارچه سازمانی (SSO) انجام می‌شود.", 1, 1, 18),
             ("تامین‌کنندگان", "نحوه خرید از دیجی‌پی و تارا چگونه است؟", "دیجی پی تارا خرید بارکد تیکت deliver verify",
-             "در پنل کارمند از بخش تامین‌کنندگان و خرید، مبلغ و اقساط را ثبت کنید. برای دیجی‌پی جریان ticket → verify → deliver و برای تارا جریان token/barcode → verify اجرا می‌شود.", 1, 1, 24),
+             "در پنل کارکنان از بخش تامین‌کنندگان و خرید، مبلغ و اقساط را ثبت کنید. برای دیجی‌پی جریان ticket → verify → deliver و برای تارا جریان token/barcode → verify اجرا می‌شود.", 1, 1, 24),
             ("اقساط و تسویه", "آیا با پرداخت قسط، سقف اعتبار مجدداً افزایش می‌یابد؟", "قسط بازپرداخت سقف اعتبار افزایش تسویه کسر از حقوق",
              "طبق سیاست فعلی سازمان رسا، بازپرداخت قسط از مانده بدهی کسر می‌شود و به‌صورت خودکار باعث افزایش سقف اعتبار قابل استفاده در همان دوره نمی‌گردد.", 1, 1, 31),
             ("مرجوعی و لغو", "اعتبار خریدهای لغوشده یا مرجوعی چه زمانی آزاد می‌شود؟", "مرجوعی لغو آزادسازی refund reverse",

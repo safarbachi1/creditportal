@@ -70,7 +70,7 @@ export function getGuideConfig(state) {
 
   if (portal === 'employee') {
     return {
-      roleTitle: 'راهنمای نقش کارمند',
+      roleTitle: 'راهنمای نقش کارکنان',
       roleSummary: 'دسترسی امن به اعتبار رفاهی، خرید از تامین‌کنندگان، مدیریت اقساط و پیگیری تیکت‌ها.',
       steps: [
         { tab: 'overview', portal: 'employee', title: 'داشبورد و مشاهده اعتبار', desc: 'پس از ورود با OTP، مانده قابل استفاده، بدهی جاری، سررسید بعدی و شناسه ۱۶ رقمی داخلی را اینجا بررسی کنید.', graphic: 'card' },
@@ -122,7 +122,7 @@ export function getGuideConfig(state) {
     roleTitle: 'راهنمای درگاه رفاهی رسا',
     roleSummary: 'معرفی سریع نحوه ورود کارکنان، استفاده از اعتبار خرید و دسترسی مدیران.',
     steps: [
-      { portal: 'login-employee', title: 'ورود کارمند', desc: 'با شناسه رسا، کد ملی یا موبایل و دریافت کد یکبار مصرف (OTP) وارد کارتابل شوید.', graphic: 'card' },
+      { portal: 'login-employee', title: 'ورود کارکنان', desc: 'با شناسه رسا، کد ملی یا موبایل و دریافت کد یکبار مصرف (OTP) وارد کارتابل شوید.', graphic: 'card' },
       { portal: 'login-admin', title: 'ورود مدیران', desc: 'احراز هویت دوعاملی (رمز عبور + TOTP) برای مدیریت چارت، کارکنان، تطبیق و امنیت.', graphic: 'shield' },
       { portal: 'sandbox', title: 'درگاه API تامین‌کنندگان', desc: 'آزمون زنده استعلام شناسه مستعار و بررسی پروتکل‌های دیجی‌پی، تارا و نسیبا.', graphic: 'shop' },
     ],

@@ -40,7 +40,7 @@ import {
 import { renderEmployeePortal } from './views_employee.js';
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { renderSandbox } from './views_sandbox.js';
-import { applyA11yToDocument, renderFloatingWidgets, renderNotifBell } from './widgets.js';
+import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
 const DEFAULT_A11Y = {
   fontScale: 100,
@@ -88,6 +88,9 @@ const state = {
   openAdminGroups: {},
   openEmpGroups: {},
   user: null,
+  sessionExpiresAtMs: null,
+  sessionTimeoutMin: 10,
+  adminSessionPolicies: [],
   publicData: null,
   sidebarOpen: false,
   showCardUnmasked: false,
@@ -178,9 +181,9 @@ const state = {
 
 const NAV_ITEMS = [
   { id: 'landing', label: 'درگاه اصلی', icon: 'globe' },
-  { id: 'login-employee', label: 'ورود کارمند', icon: 'key' },
+  { id: 'login-employee', label: 'ورود کارکنان', icon: 'key' },
   { id: 'login-admin', label: 'ورود مدیران', icon: 'lock' },
-  { id: 'employee', label: 'پنل کارمند', icon: 'wallet' },
+  { id: 'employee', label: 'پنل کارکنان', icon: 'wallet' },
   { id: 'admin', label: 'پنل سازمان', icon: 'dashboard' },
   { id: 'sandbox', label: 'API تامین‌کنندگان', icon: 'terminal' },
 ];
@@ -399,7 +402,7 @@ async function navigate(portal) {
   if (portal === 'employee') {
     if (!state.user || state.user.principal_type !== 'employee') {
       state.portal = 'login-employee';
-      toast('برای دسترسی به پنل کارمند احراز هویت کنید.', 'info');
+      toast('برای دسترسی به پنل کارکنان احراز هویت کنید.', 'info');
       render();
       return;
     }
@@ -513,8 +516,18 @@ async function loadAdminTab(tab) {
     } else if (chosen === 'rbac_admin') {
       state.rbacData = await apiRequest('GET', '/api/v1/admin/roles');
     } else if (chosen === 'sessions_admin') {
-      const ss = await apiRequest('GET', '/api/v1/admin/sessions');
+      const [ss, sp] = await Promise.all([
+        apiRequest('GET', '/api/v1/admin/sessions'),
+        apiRequest('GET', '/api/v1/admin/sessions/policies'),
+      ]);
       state.adminSessions = ss.sessions || [];
+      state.adminSessionPolicies = sp.policies || [];
+      const mePol = state.adminSessionPolicies.find((p) => p.role === state.user?.role);
+      if (mePol) state.sessionTimeoutMin = mePol.timeout_minutes;
+      const curSes = state.adminSessions.find((s) => s.current);
+      if (curSes && curSes.remaining_seconds !== undefined) {
+        state.sessionExpiresAtMs = Date.now() + Number(curSes.remaining_seconds) * 1000;
+      }
     } else if (chosen === 'audit') {
       const a = await apiRequest('GET', `/api/v1/admin/audit?level=${encodeURIComponent(state.adminAuditFilter)}`);
       state.adminAudit = a.logs || [];
@@ -853,7 +866,7 @@ document.addEventListener('click', async (ev) => {
     }
     else if (a === 'emp-sso-login') {
       const res = await apiRequest('POST', '/api/v1/auth/employee/sso', { employee_id: btn.dataset.empId });
-      state.user = res.user; setCsrfToken(res.user.csrf_token);
+      applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
     } else if (a === 'admin-auth-mode') { state.adminLogin.mode = btn.dataset.mode; render(); }
@@ -863,7 +876,7 @@ document.addEventListener('click', async (ev) => {
       render();
     } else if (a === 'logout') {
       await apiRequest('POST', '/api/v1/auth/logout');
-      state.user = null; state.empData = null; state.notifications = []; state.notifUnread = 0; setCsrfToken('');
+      clearSessionState();
       toast('نشست ابطال شد.', 'info'); await navigate('landing');
     }
     // Employee Portal
@@ -1168,6 +1181,30 @@ document.addEventListener('click', async (ev) => {
     } else if (a === 'revoke-admin-session') {
       await apiRequest('POST', `/api/v1/admin/sessions/${encodeURIComponent(btn.dataset.id)}/revoke`);
       toast('نشست باطل شد.'); await loadAdminTab(state.adminTab === 'audit' ? 'audit' : 'sessions_admin');
+    } else if (a === 'revoke-group-sessions') {
+      const grp = btn.dataset.group;
+      const res = await apiRequest('POST', '/api/v1/admin/sessions/revoke-group', { group: grp });
+      const label = grp === 'employees' ? 'کارکنان' : 'مدیران سطح ۲';
+      toast(`${toFa(res.revoked_count || 0)} نشست فعال ${label} ابطال شد.`);
+      await loadAdminTab('sessions_admin');
+    } else if (a === 'save-session-policy-group') {
+      const grp = btn.dataset.group;
+      const inp = document.getElementById(btn.dataset.input);
+      const mins = Number(inp?.value || 10);
+      const res = await apiRequest('PUT', '/api/v1/admin/sessions/policies', {
+        target: 'group', group: grp, timeout_minutes: mins, apply_to_active: true,
+      });
+      toast(`مهلت نشست به ${toFa(res.timeout_minutes)} دقیقه تغییر کرد (${toFa(res.updated_sessions || 0)} نشست به‌روز شد).`);
+      await loadAdminTab('sessions_admin');
+    } else if (a === 'save-session-policy-role') {
+      const rk = btn.dataset.role;
+      const inp = document.getElementById(`spRole_${rk}`);
+      const mins = Number(inp?.value || 10);
+      const res = await apiRequest('PUT', '/api/v1/admin/sessions/policies', {
+        target: 'role', role: rk, timeout_minutes: mins, apply_to_active: true,
+      });
+      toast(`مهلت نقش به ${toFa(res.timeout_minutes)} دقیقه تغییر کرد.`);
+      await loadAdminTab('sessions_admin');
     } else if (a === 'sb-tab') {
       state.sandboxTab = btn.dataset.tab;
       state.sidebarOpen = false;
@@ -1264,7 +1301,8 @@ document.addEventListener('submit', async (ev) => {
         return;
       }
       stopEmpFallbackTimer();
-      state.user = res.user; state.empLogin.step = 1; state.empLogin.devOtp = ''; setCsrfToken(res.user.csrf_token);
+      state.empLogin.step = 1; state.empLogin.devOtp = '';
+      applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
     } else if (f.id === 'empTotpVerifyForm') {
@@ -1274,8 +1312,8 @@ document.addEventListener('submit', async (ev) => {
         fallback: Boolean(state.empLogin.fallbackMode),
       });
       stopEmpFallbackTimer();
-      state.user = res.user; state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.fallbackMode = false;
-      setCsrfToken(res.user.csrf_token);
+      state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.fallbackMode = false;
+      applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
     } else if (f.id === 'adminForgotForm') {
@@ -1293,7 +1331,7 @@ document.addEventListener('submit', async (ev) => {
         password: document.getElementById('adminPassword').value,
         totp_code: totpEl ? totpEl.value.trim() : '',
       });
-      state.user = res.user; setCsrfToken(res.user.csrf_token);
+      applySessionFromUser(res.user);
       state.adminTab = getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
       await playLoginCelebration(res.user);
       await navigate('admin');
@@ -1849,6 +1887,55 @@ function playLoginCelebration(user) {
   });
 }
 
+function applySessionFromUser(user) {
+  state.user = user;
+  setCsrfToken(user?.csrf_token || '');
+  const rem = Number(user?.session_remaining_seconds);
+  const mins = Number(user?.session_timeout_minutes || 10);
+  state.sessionTimeoutMin = Number.isFinite(mins) && mins >= 1 ? mins : 10;
+  state.sessionExpiresAtMs = Number.isFinite(rem) && rem > 0
+    ? Date.now() + rem * 1000
+    : Date.now() + state.sessionTimeoutMin * 60 * 1000;
+}
+
+function clearSessionState() {
+  state.user = null;
+  state.sessionExpiresAtMs = null;
+  state.empData = null;
+  state.notifications = [];
+  state.notifUnread = 0;
+  setCsrfToken('');
+}
+
+let sessionExpiryHandling = false;
+
+function startSessionTicker() {
+  setInterval(async () => {
+    if (!state.user || !state.sessionExpiresAtMs) return;
+    const remSec = Math.max(0, Math.floor((state.sessionExpiresAtMs - Date.now()) / 1000));
+    const totalSec = Math.max(60, Number(state.sessionTimeoutMin || 10) * 60);
+    const pct = Math.max(0, Math.min(100, Math.round((remSec / totalSec) * 100)));
+    const formatted = formatSessionCountdown(remSec);
+    document.querySelectorAll('.js-session-timer').forEach((box) => {
+      box.classList.toggle('is-warn', remSec > 60 && remSec <= 120);
+      box.classList.toggle('is-danger', remSec <= 60);
+      const tEl = box.querySelector('.js-st-time');
+      if (tEl) tEl.textContent = formatted;
+      const bEl = box.querySelector('.js-st-bar');
+      if (bEl) bEl.style.width = `${pct}%`;
+    });
+    if (remSec <= 0 && !sessionExpiryHandling) {
+      sessionExpiryHandling = true;
+      const wasAdmin = state.user.principal_type === 'admin';
+      try { await apiRequest('POST', '/api/v1/auth/logout'); } catch { /* ignore */ }
+      clearSessionState();
+      toast('مهلت نشست شما به پایان رسید. لطفاً مجدداً وارد شوید.', 'warning');
+      await navigate(wasAdmin ? 'login-admin' : 'login-employee');
+      sessionExpiryHandling = false;
+    }
+  }, 1000);
+}
+
 function startLiveClock() {
   setInterval(() => {
     const el = document.getElementById('liveTehranClock');
@@ -1870,17 +1957,17 @@ async function boot() {
   const brandIcon = document.getElementById('brandIcon');
   if (brandIcon) brandIcon.innerHTML = icon('shield');
   startLiveClock();
+  startSessionTicker();
   render();
   await loadPublicData();
   try {
     const me = await apiRequest('GET', '/api/v1/auth/me');
     if (me?.user) {
-      state.user = me.user;
-      setCsrfToken(me.user.csrf_token);
+      applySessionFromUser(me.user);
       await refreshNotifications();
     }
   } catch {
-    state.user = null;
+    clearSessionState();
   }
   render();
 }

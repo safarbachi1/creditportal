@@ -2270,6 +2270,86 @@ html[data-theme="dark"] .rp-stage {
 }
 .splash-skip-btn:hover { background: rgba(255, 255, 255, 0.24); }
 
+/* =========================================================================
+   Live Session Countdown Box & Admin Group Timeout Policies
+   ========================================================================= */
+.session-timer-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-right: 3px solid #0d9488;
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex; flex-direction: column; gap: 5px;
+  margin-bottom: 6px;
+}
+.session-timer-box.is-compact {
+  flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+  background: var(--surface);
+}
+.session-timer-box.is-warn {
+  border-right-color: #d97706;
+  background: rgba(245, 158, 11, 0.08);
+}
+.session-timer-box.is-danger {
+  border-right-color: #e11d48;
+  background: rgba(225, 29, 72, 0.09);
+  animation: timerPulse 1.2s ease-in-out infinite;
+}
+@keyframes timerPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.2); }
+  50% { box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.14); }
+}
+.st-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.st-label {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 600; color: var(--text-muted);
+}
+.st-label .icon { width: 14px; height: 14px; color: var(--primary); }
+.session-timer-box.is-warn .st-label .icon,
+.session-timer-box.is-warn .st-time { color: #b45309; }
+.session-timer-box.is-danger .st-label .icon,
+.session-timer-box.is-danger .st-time { color: #be123c; }
+.st-time {
+  font-size: 13.5px; font-weight: 800; color: var(--primary);
+  direction: ltr; letter-spacing: 0.04em;
+}
+.st-track {
+  width: 100%; height: 4px; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08); overflow: hidden;
+}
+html[data-theme="dark"] .st-track { background: rgba(255, 255, 255, 0.1); }
+.session-timer-box.is-compact .st-track { display: none; }
+.st-bar {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #0d9488, #10b981);
+  transition: width 0.6s linear;
+}
+.session-timer-box.is-warn .st-bar { background: linear-gradient(90deg, #f59e0b, #d97706); }
+.session-timer-box.is-danger .st-bar { background: linear-gradient(90deg, #f43f5e, #e11d48); }
+.st-meta { font-size: 10.2px; color: var(--text-soft); }
+.session-timer-mobile { display: none; }
+@media (max-width: 900px) {
+  .session-timer-mobile { display: block; }
+}
+
+.sp-group-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sp-group-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 13px;
+}
+@media (max-width: 900px) {
+  .sp-group-grid { grid-template-columns: 1fr; }
+}
+
 /* Full Responsive Breakpoints */
 @media (max-width: 1120px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

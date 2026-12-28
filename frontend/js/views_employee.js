@@ -2,6 +2,7 @@
 
 import { icon } from './icons.js';
 import { getGuideConfig } from './guide.js';
+import { renderSessionTimerBox } from './widgets.js';
 import {
   badge,
   escapeHtml,
@@ -109,6 +110,7 @@ export function renderEmployeePortal(state) {
         </div>
 
         <div class="sb-foot">
+          ${renderSessionTimerBox(state)}
           <div class="sb-meta-box">
             <div class="text-muted">انقضای اعتبار مصوب</div>
             <div class="fw-700 tnum" style="margin-top:2px;">${escapeHtml(emp.valid_until)}</div>
@@ -124,6 +126,7 @@ export function renderEmployeePortal(state) {
       </aside>
 
       <main class="main-area">
+        <div class="session-timer-mobile">${renderSessionTimerBox(state, true)}</div>
         <div class="page-header">
           <div class="row">
             <button type="button" class="btn btn-outline btn-sm mobile-menu-btn" data-action="toggle-sidebar">${icon('menu')}</button>

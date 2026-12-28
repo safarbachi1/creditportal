@@ -2,6 +2,7 @@
 
 import { icon } from './icons.js';
 import { getGuideConfig } from './guide.js';
+import { formatSessionCountdown, renderSessionTimerBox } from './widgets.js';
 import {
   badge,
   EMP_STATUS_MAP,
@@ -204,6 +205,7 @@ export function renderAdminPortal(state) {
         </div>
 
         <div class="sb-foot">
+          ${renderSessionTimerBox(state)}
           <button type="button" class="sb-foot-link" data-action="nav" data-portal="landing">
             ${icon('globe', 'icon-sm')} <span>نمایش درگاه عمومی</span>
           </button>
@@ -214,6 +216,7 @@ export function renderAdminPortal(state) {
       </aside>
 
       <main class="main-area">
+        <div class="session-timer-mobile">${renderSessionTimerBox(state, true)}</div>
         <div class="page-header">
           <div class="row">
             <button type="button" class="btn btn-outline btn-sm mobile-menu-btn" data-action="toggle-sidebar">${icon('menu')}</button>
@@ -774,41 +777,121 @@ function renderFinancialAppendix(state, perms) {
 
 function renderSessionsAdmin(state, perms) {
   const all = state.adminSessions || [];
+  const policies = state.adminSessionPolicies || [];
   const flt = state.adminSessionsFilter || 'all';
   const rows = all.filter((s) => flt === 'all' || s.principal_type === flt);
   const adminCnt = all.filter((s) => s.principal_type === 'admin').length;
+  const level2Cnt = all.filter((s) => s.principal_type === 'admin' && s.role !== 'superadmin' && !s.current).length;
   const empCnt = all.filter((s) => s.principal_type === 'employee').length;
   const canRevoke = perms.has('sessions:revoke');
+  const empPolicyMin = policies.find((p) => p.role === 'employee')?.timeout_minutes ?? 10;
+  const l2PolicyMin = policies.find((p) => p.group === 'level2_admins')?.timeout_minutes ?? 10;
+  const saPolicyMin = policies.find((p) => p.role === 'superadmin')?.timeout_minutes ?? 10;
 
   return `
     <div class="stack">
-      <div class="grid-3">
+      <div class="grid-4">
         <div class="kpi-card">
           <div class="kpi-label">کل نشست‌های فعال</div>
           <div class="kpi-value text-primary">${toFa(all.length)} نشست</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">نشست‌های مدیریتی</div>
+          <div class="kpi-label">مدیران و کارشناسان</div>
           <div class="kpi-value">${toFa(adminCnt)} نشست</div>
+          <div class="kpi-sub text-xs text-muted">سطح ۲ قابل ابطال: ${toFa(level2Cnt)}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">نشست‌های کارکنان</div>
           <div class="kpi-value text-success">${toFa(empCnt)} نشست</div>
         </div>
+        <div class="kpi-card">
+          <div class="kpi-label">مهلت نشست فعلی شما</div>
+          <div class="kpi-value text-primary tnum">${toFa(state.sessionTimeoutMin || 10)} دقیقه</div>
+        </div>
       </div>
 
+      ${canRevoke ? `
+        <div class="card card-pad">
+          <div class="row-between" style="flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+            <div>
+              <h3 class="card-title">تنظیم زمان انقضای نشست (گروهی و به تفکیک نقش)</h3>
+              <p class="card-subtitle">مقدار پیش‌فرض تمام نقش‌ها ۱۰ دقیقه است (مجاز: ۱ تا ۱۴۴۰ دقیقه). اعمال تغییرات روی نشست‌های فعال نیز انجام می‌شود.</p>
+            </div>
+          </div>
+
+          <div class="sp-group-grid">
+            <div class="sp-group-card">
+              <div class="fw-700 text-sm">گروه کارکنان</div>
+              <div class="text-xs text-muted">اعمال روی تمام کارکنان (${toFa(empCnt)} نشست فعال)</div>
+              <div class="row" style="gap:6px;margin-top:8px;">
+                <input id="spGrpEmployees" class="input tnum" type="number" min="1" max="1440" value="${empPolicyMin}" style="max-width:92px;" />
+                <span class="text-xs text-muted">دقیقه</span>
+                <button type="button" class="btn btn-sm btn-primary" data-action="save-session-policy-group" data-group="employees" data-input="spGrpEmployees">اعمال</button>
+              </div>
+            </div>
+            <div class="sp-group-card">
+              <div class="fw-700 text-sm">مدیران سطح ۲ و کارشناسان</div>
+              <div class="text-xs text-muted">تمام نقش‌های اداری غیر از مدیر کل</div>
+              <div class="row" style="gap:6px;margin-top:8px;">
+                <input id="spGrpLevel2" class="input tnum" type="number" min="1" max="1440" value="${l2PolicyMin}" style="max-width:92px;" />
+                <span class="text-xs text-muted">دقیقه</span>
+                <button type="button" class="btn btn-sm btn-primary" data-action="save-session-policy-group" data-group="level2_admins" data-input="spGrpLevel2">اعمال</button>
+              </div>
+            </div>
+            <div class="sp-group-card">
+              <div class="fw-700 text-sm">همه مدیران (شامل مدیر کل)</div>
+              <div class="text-xs text-muted">اعمال یکجا روی کل پنل مدیریت</div>
+              <div class="row" style="gap:6px;margin-top:8px;">
+                <input id="spGrpAdmins" class="input tnum" type="number" min="1" max="1440" value="${saPolicyMin}" style="max-width:92px;" />
+                <span class="text-xs text-muted">دقیقه</span>
+                <button type="button" class="btn btn-sm btn-primary" data-action="save-session-policy-group" data-group="all_admins" data-input="spGrpAdmins">اعمال</button>
+              </div>
+            </div>
+          </div>
+
+          ${policies.length ? `
+            <div class="table-wrap" style="margin-top:12px;">
+              <table class="table">
+                <thead><tr><th>نقش / گروه</th><th>شناسه نقش</th><th>نشست فعال</th><th>مهلت انقضا (دقیقه)</th><th>عملیات</th></tr></thead>
+                <tbody class="tnum">
+                  ${policies.map((p) => `
+                    <tr>
+                      <td class="fw-700 text-xs">${escapeHtml(p.label)}</td>
+                      <td class="mono text-xs text-muted">${escapeHtml(p.role)}</td>
+                      <td class="text-xs">${toFa(p.active_count || 0)}</td>
+                      <td>
+                        <input id="spRole_${escapeHtml(p.role)}" class="input tnum" type="number" min="1" max="1440" value="${p.timeout_minutes}" style="width:92px;padding:5px 8px;" />
+                      </td>
+                      <td>
+                        <button type="button" class="btn btn-sm btn-outline" data-action="save-session-policy-role" data-role="${escapeHtml(p.role)}">ذخیره</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+        </div>
+      ` : ''}
+
       <div class="card">
-        <div class="toolbar">
+        <div class="toolbar" style="flex-wrap:wrap;gap:8px;">
           <div class="pills">
             <button type="button" class="pill ${flt === 'all' ? 'active' : ''}" data-action="admin-sessions-filter" data-filter="all">همه (${toFa(all.length)})</button>
             <button type="button" class="pill ${flt === 'admin' ? 'active' : ''}" data-action="admin-sessions-filter" data-filter="admin">مدیران (${toFa(adminCnt)})</button>
             <button type="button" class="pill ${flt === 'employee' ? 'active' : ''}" data-action="admin-sessions-filter" data-filter="employee">کارکنان (${toFa(empCnt)})</button>
           </div>
-          <button type="button" class="btn btn-sm btn-outline" data-action="admin-tab" data-tab="sessions_admin">${icon('refresh', 'icon-sm')} به‌روزرسانی</button>
+          <div class="row" style="gap:6px;flex-wrap:wrap;">
+            ${canRevoke ? `
+              <button type="button" class="btn btn-sm btn-soft-danger" data-action="revoke-group-sessions" data-group="employees">ابطال گروهی کارکنان (${toFa(empCnt)})</button>
+              <button type="button" class="btn btn-sm btn-soft-warn" data-action="revoke-group-sessions" data-group="level2_admins">ابطال گروهی مدیران سطح ۲ (${toFa(level2Cnt)})</button>
+            ` : ''}
+            <button type="button" class="btn btn-sm btn-outline" data-action="admin-tab" data-tab="sessions_admin">${icon('refresh', 'icon-sm')} به‌روزرسانی</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>کاربر / نقش</th><th>شناسه نشست</th><th>آدرس IP</th><th>مرورگر / دستگاه</th><th>آخرین فعالیت</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <thead><tr><th>کاربر / نقش</th><th>شناسه نشست</th><th>آدرس IP</th><th>مرورگر / دستگاه</th><th>باقی‌مانده</th><th>وضعیت</th><th>عملیات</th></tr></thead>
             <tbody>
               ${rows.map((s) => `
                 <tr>
@@ -818,9 +901,9 @@ function renderSessionsAdmin(state, perms) {
                   </td>
                   <td class="mono text-xs">${escapeHtml(s.id)}</td>
                   <td class="mono text-xs">${escapeHtml(s.ip_address)}</td>
-                  <td class="text-xs text-muted truncate" style="max-width:200px;">${escapeHtml(s.user_agent)}</td>
-                  <td class="text-xs text-muted">${formatDateTimeFa(s.last_seen_at)}</td>
-                  <td>${s.current ? badge('نشست فعلی', 'badge-success') : badge(s.principal_type === 'admin' ? 'مدیر' : 'کارمند', s.principal_type === 'admin' ? 'badge-primary' : 'badge-info')}</td>
+                  <td class="text-xs text-muted truncate" style="max-width:190px;">${escapeHtml(s.user_agent)}</td>
+                  <td class="mono text-xs fw-700 tnum">${formatSessionCountdown(s.remaining_seconds || 0)}</td>
+                  <td>${s.current ? badge('نشست فعلی', 'badge-success') : badge(s.principal_type === 'admin' ? (s.role === 'superadmin' ? 'مدیر کل' : 'مدیر سطح ۲') : 'کارکنان', s.principal_type === 'admin' ? 'badge-primary' : 'badge-info')}</td>
                   <td>
                     ${!canRevoke || s.current ? '<span class="text-xs text-muted">—</span>' : `
                       <div class="table-actions">

@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 from collections import defaultdict, deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,6 +28,8 @@ from .auth import (
     AuthError,
     Principal,
     create_session,
+    get_role_session_timeout_seconds,
+    get_session_timing,
     login_admin,
     request_employee_otp,
     require_permission,
@@ -704,9 +706,10 @@ def make_handler(app: RasaApplication):
                 if raw_token is None:
                     self._send_json(200, result)
                     return
+                ttl_cookie = int(result.get("session_remaining_seconds") or app.settings.session_ttl_seconds)
                 self._send_json(200, {"user": result}, set_cookies=[
-                    self._build_cookie(app.settings.cookie_name, raw_token, app.settings.session_ttl_seconds, True),
-                    self._build_cookie(app.settings.csrf_cookie_name, csrf or "", app.settings.session_ttl_seconds, False),
+                    self._build_cookie(app.settings.cookie_name, raw_token, ttl_cookie, True),
+                    self._build_cookie(app.settings.csrf_cookie_name, csrf or "", ttl_cookie, False),
                 ])
                 return
 
@@ -721,9 +724,10 @@ def make_handler(app: RasaApplication):
                 user_info, raw_token, csrf = verify_employee_totp(
                     conn, app.settings, ch_id, code, fallback, ip, ua, rid
                 )
+                ttl_cookie = int(user_info.get("session_remaining_seconds") or app.settings.session_ttl_seconds)
                 self._send_json(200, {"user": user_info}, set_cookies=[
-                    self._build_cookie(app.settings.cookie_name, raw_token, app.settings.session_ttl_seconds, True),
-                    self._build_cookie(app.settings.csrf_cookie_name, csrf, app.settings.session_ttl_seconds, False),
+                    self._build_cookie(app.settings.cookie_name, raw_token, ttl_cookie, True),
+                    self._build_cookie(app.settings.csrf_cookie_name, csrf, ttl_cookie, False),
                 ])
                 return
 
@@ -746,15 +750,19 @@ def make_handler(app: RasaApplication):
                     action="employee_sso_login_dev", target_type="session", target_id=ses_id,
                     outcome="success", level="info", ip_address=ip, request_id=rid,
                 )
+                timing = get_session_timing(conn, app.settings, ses_id, "employee")
+                ttl_cookie = int(timing["session_remaining_seconds"])
                 self._send_json(200, {
                     "user": {
                         "id": emp["id"], "full_name": emp["full_name"], "role": "employee",
                         "department": emp["department"], "job_title": emp["job_title"],
-                        "status": emp["status"], "principal_type": "employee", "csrf_token": csrf,
+                        "status": emp["status"], "rasa_id": emp["rasa_id"] or "",
+                        "principal_type": "employee", "csrf_token": csrf,
+                        **timing,
                     }
                 }, set_cookies=[
-                    self._build_cookie(app.settings.cookie_name, raw_token, app.settings.session_ttl_seconds, True),
-                    self._build_cookie(app.settings.csrf_cookie_name, csrf, app.settings.session_ttl_seconds, False),
+                    self._build_cookie(app.settings.cookie_name, raw_token, ttl_cookie, True),
+                    self._build_cookie(app.settings.csrf_cookie_name, csrf, ttl_cookie, False),
                 ])
                 return
 
@@ -767,9 +775,10 @@ def make_handler(app: RasaApplication):
                 pwd = require_str(body, "password", 4, 128)
                 totp = str(body.get("totp_code") or "").strip()
                 user_info, raw_token, csrf = login_admin(conn, app.settings, email, pwd, totp, ip, ua, rid)
+                ttl_cookie = int(user_info.get("session_remaining_seconds") or app.settings.session_ttl_seconds)
                 self._send_json(200, {"user": user_info}, set_cookies=[
-                    self._build_cookie(app.settings.cookie_name, raw_token, app.settings.session_ttl_seconds, True),
-                    self._build_cookie(app.settings.csrf_cookie_name, csrf, app.settings.session_ttl_seconds, False),
+                    self._build_cookie(app.settings.cookie_name, raw_token, ttl_cookie, True),
+                    self._build_cookie(app.settings.csrf_cookie_name, csrf, ttl_cookie, False),
                 ])
                 return
 
@@ -792,6 +801,7 @@ def make_handler(app: RasaApplication):
             if method == "GET" and path == "/api/v1/auth/me":
                 if not principal:
                     raise AuthError("نشست فعالی وجود ندارد.", 401, "UNAUTHENTICATED")
+                timing = get_session_timing(conn, app.settings, principal.session_id, principal.role)
                 self._send_json(200, {
                     "user": {
                         "id": principal.principal_id,
@@ -801,6 +811,7 @@ def make_handler(app: RasaApplication):
                         "principal_type": principal.principal_type,
                         "permissions": sorted(principal.permissions),
                         "csrf_token": principal.csrf_token,
+                        **timing,
                     }
                 })
                 return
@@ -2063,8 +2074,140 @@ def make_handler(app: RasaApplication):
                 })
                 return
 
+            if method == "GET" and path == "/api/v1/admin/sessions/policies":
+                require_permission(principal, "sessions:read")
+                now_dt = datetime.now(timezone.utc)
+                role_rows = conn.execute("SELECT id, name FROM roles ORDER BY is_system DESC, id ASC").fetchall()
+                role_labels = {"employee": "کارکنان"}
+                for rr in role_rows:
+                    role_labels[rr["id"]] = rr["name"]
+                sp_rows = {
+                    r["role"]: int(r["timeout_minutes"])
+                    for r in conn.execute("SELECT role, timeout_minutes FROM session_policies").fetchall()
+                }
+                counts = {
+                    r["role"]: int(r["c"])
+                    for r in conn.execute("SELECT role, COUNT(*) AS c FROM sessions WHERE revoked_at IS NULL AND expires_at > ? GROUP BY role", (now_dt.isoformat(),)).fetchall()
+                }
+                ordered_roles = ["employee"] + [rr["id"] for rr in role_rows]
+                policies = []
+                for rk in ordered_roles:
+                    grp = "employees" if rk == "employee" else ("superadmin" if rk == "superadmin" else "level2_admins")
+                    policies.append({
+                        "role": rk,
+                        "label": role_labels.get(rk, rk),
+                        "group": grp,
+                        "timeout_minutes": sp_rows.get(rk, 10),
+                        "active_count": counts.get(rk, 0),
+                    })
+                self._send_json(200, {"policies": policies})
+                return
+
+            if method == "PUT" and path == "/api/v1/admin/sessions/policies":
+                require_permission(principal, "sessions:revoke")
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"target", "role", "group", "timeout_minutes", "apply_to_active"}))
+                target = require_str(body, "target", 4, 16)
+                raw_mins = body.get("timeout_minutes")
+                if not isinstance(raw_mins, (int, float)) or isinstance(raw_mins, bool):
+                    raise ValueError("مدت زمان نشست باید عدد معتبر (دقیقه) باشد.")
+                mins = int(raw_mins)
+                if mins < 1 or mins > 1440:
+                    raise ValueError("مدت زمان نشست باید بین ۱ تا ۱۴۴۰ دقیقه باشد.")
+                apply_active = bool(body.get("apply_to_active", True))
+
+                db_roles = [r["id"] for r in conn.execute("SELECT id FROM roles").fetchall()]
+                if target == "role":
+                    role_k = require_str(body, "role", 2, 32)
+                    if role_k != "employee" and role_k not in db_roles:
+                        raise ValueError("نقش انتخاب‌شده معتبر نیست.")
+                    target_roles = [role_k]
+                elif target == "group":
+                    grp = require_str(body, "group", 3, 24)
+                    if grp == "employees":
+                        target_roles = ["employee"]
+                    elif grp == "level2_admins":
+                        target_roles = [r for r in db_roles if r != "superadmin"]
+                    elif grp == "all_admins":
+                        target_roles = list(db_roles)
+                    elif grp == "all":
+                        target_roles = ["employee"] + list(db_roles)
+                    else:
+                        raise ValueError("گروه انتخاب‌شده معتبر نیست.")
+                else:
+                    raise ValueError("هدف تنظیمات نامعتبر است.")
+
+                now_dt = datetime.now(timezone.utc)
+                now_s = now_dt.isoformat()
+                new_exp = (now_dt + timedelta(seconds=mins * 60)).isoformat()
+                updated_sessions = 0
+                with atomic(conn):
+                    for rk in target_roles:
+                        conn.execute(
+                            """
+                            INSERT INTO session_policies (role, timeout_minutes, updated_at)
+                            VALUES (?, ?, ?)
+                            ON CONFLICT(role) DO UPDATE SET timeout_minutes = excluded.timeout_minutes, updated_at = excluded.updated_at
+                            """,
+                            (rk, mins, now_s),
+                        )
+                        if apply_active:
+                            cur = conn.execute(
+                                "UPDATE sessions SET expires_at = ? WHERE role = ? AND revoked_at IS NULL",
+                                (new_exp, rk),
+                            )
+                            updated_sessions += cur.rowcount
+                    write_audit(
+                        conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                        actor_role=principal.role, action="session_policy_updated",
+                        target_type="session_policy", target_id=",".join(target_roles)[:80],
+                        outcome="success", level="security", ip_address=ip, request_id=rid,
+                        metadata={"timeout_minutes": mins, "apply_to_active": apply_active, "updated_sessions": updated_sessions},
+                    )
+                self._send_json(200, {
+                    "ok": True,
+                    "roles": target_roles,
+                    "timeout_minutes": mins,
+                    "updated_sessions": updated_sessions,
+                })
+                return
+
+            if method == "POST" and path == "/api/v1/admin/sessions/revoke-group":
+                require_permission(principal, "sessions:revoke")
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"group"}))
+                grp = require_str(body, "group", 4, 24)
+                now_s = _now_iso()
+                with atomic(conn):
+                    if grp == "employees":
+                        cur = conn.execute(
+                            "UPDATE sessions SET revoked_at = ? WHERE principal_type = 'employee' AND revoked_at IS NULL",
+                            (now_s,),
+                        )
+                    elif grp == "level2_admins":
+                        cur = conn.execute(
+                            """
+                            UPDATE sessions SET revoked_at = ?
+                            WHERE principal_type = 'admin' AND role != 'superadmin'
+                              AND id != ? AND revoked_at IS NULL
+                            """,
+                            (now_s, principal.session_id),
+                        )
+                    else:
+                        raise ValueError("گروه انتخاب‌شده معتبر نیست.")
+                    write_audit(
+                        conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                        actor_role=principal.role, action="admin_group_sessions_revoked",
+                        target_type="session_group", target_id=grp, outcome="success",
+                        level="security", ip_address=ip, request_id=rid,
+                        metadata={"revoked_count": cur.rowcount},
+                    )
+                self._send_json(200, {"ok": True, "group": grp, "revoked_count": cur.rowcount})
+                return
+
             if method == "GET" and path == "/api/v1/admin/sessions":
                 require_permission(principal, "sessions:read")
+                now_dt = datetime.now(timezone.utc)
                 rows = conn.execute(
                     """
                     SELECT s.id, s.principal_type, s.principal_id, s.role, s.ip_address, s.user_agent,
@@ -2076,17 +2219,25 @@ def make_handler(app: RasaApplication):
                     FROM sessions s
                     LEFT JOIN admin_users a ON s.principal_type = 'admin' AND a.id = s.principal_id
                     LEFT JOIN employees e ON s.principal_type = 'employee' AND e.id = s.principal_id
-                    WHERE s.revoked_at IS NULL
+                    WHERE s.revoked_at IS NULL AND s.expires_at > ?
                     ORDER BY s.last_seen_at DESC
                     LIMIT 200
-                    """
+                    """,
+                    (now_dt.isoformat(),),
                 ).fetchall()
-                self._send_json(200, {
-                    "sessions": [
-                        {**dict(r), "current": r["id"] == principal.session_id}
-                        for r in rows
-                    ]
-                })
+                out_sessions = []
+                for r in rows:
+                    try:
+                        rem = max(0, int((datetime.fromisoformat(r["expires_at"]) - now_dt).total_seconds()))
+                    except ValueError:
+                        rem = 0
+                    out_sessions.append({
+                        **dict(r),
+                        "current": r["id"] == principal.session_id,
+                        "remaining_seconds": rem,
+                        "is_level2": r["principal_type"] == "admin" and r["role"] != "superadmin",
+                    })
+                self._send_json(200, {"sessions": out_sessions})
                 return
 
             if method == "POST" and path == "/api/v1/admin/sessions/revoke-others":

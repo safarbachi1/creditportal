@@ -1234,7 +1234,7 @@ def handle_extended_route(
         pol_id = m_pol_del.group(1)
         in_use = conn.execute("SELECT COUNT(*) AS c FROM employees WHERE policy_id = ?", (pol_id,)).fetchone()["c"]
         if in_use > 0:
-            raise LedgerError("این سیاست به کارمندان متصل است و قابل حذف نیست.", 409, "POLICY_IN_USE")
+            raise LedgerError("این سیاست به کارکنان متصل است و قابل حذف نیست.", 409, "POLICY_IN_USE")
         conn.execute("DELETE FROM policies WHERE id = ?", (pol_id,))
         send_json(200, {"deleted": True})
         return True

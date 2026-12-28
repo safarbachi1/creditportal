@@ -162,7 +162,7 @@ export function renderLanding(state) {
             </p>
             <div class="row" style="flex-wrap:wrap;gap:10px;">
               <button type="button" class="btn btn-primary btn-lg" data-action="nav" data-portal="login-employee">
-                ${icon('wallet')} ورود به پنل کارمند
+                ${icon('wallet')} ورود به پنل کارکنان
               </button>
               <button type="button" class="btn btn-outline btn-lg" data-action="nav" data-portal="login-admin">
                 ${icon('building')} پنل مدیران
@@ -277,7 +277,7 @@ export function renderLanding(state) {
           <span class="text-xs text-muted">· ساعات پاسخگویی: شنبه تا چهارشنبه ۰۸:۳۰ تا ۱۷:۰۰</span>
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="login-employee">پنل کارمند</button>
+          <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="login-employee">پنل کارکنان</button>
           <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="login-admin">پنل مدیران</button>
           <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="sandbox">درگاه وب‌سرویس</button>
         </div>
@@ -323,7 +323,7 @@ export function renderEmployeeLogin(state) {
           <div style="text-align:center;margin-bottom:16px;">
             <div class="text-xs fw-700 text-primary">خوش آمدید</div>
             <h1 style="font-size:21px;font-weight:800;margin:4px 0;">
-              ${mode === 'register' ? 'درخواست عضویت' : 'ورود به پنل کارمند'}
+              ${mode === 'register' ? 'درخواست عضویت' : 'ورود به پنل کارکنان'}
             </h1>
             <p class="text-xs text-muted" style="margin:0;">
               ${mode === 'register' ? 'مشخصات خود را جهت بررسی منابع انسانی ثبت کنید.' : 'با شناسه رسا، کد ملی یا شماره همراه وارد شوید.'}

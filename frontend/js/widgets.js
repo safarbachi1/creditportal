@@ -212,6 +212,31 @@ export function renderFloatingWidgets(state) {
   `;
 }
 
+export function formatSessionCountdown(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${toFa(String(m).padStart(2, '0'))}:${toFa(String(r).padStart(2, '0'))}`;
+}
+
+export function renderSessionTimerBox(state, compact = false) {
+  if (!state.user || !state.sessionExpiresAtMs) return '';
+  const totalSec = Math.max(60, Number(state.sessionTimeoutMin || 10) * 60);
+  const remSec = Math.max(0, Math.floor((state.sessionExpiresAtMs - Date.now()) / 1000));
+  const pct = Math.max(0, Math.min(100, Math.round((remSec / totalSec) * 100)));
+  const tone = remSec <= 60 ? 'is-danger' : (remSec <= 120 ? 'is-warn' : '');
+  return `
+    <div class="session-timer-box js-session-timer ${compact ? 'is-compact' : ''} ${tone}" role="status" aria-live="polite">
+      <div class="st-top">
+        <span class="st-label">${icon('clock', 'icon-sm')} <span>مهلت نشست فعال</span></span>
+        <span class="st-time tnum js-st-time">${formatSessionCountdown(remSec)}</span>
+      </div>
+      <div class="st-track"><span class="st-bar js-st-bar" style="width:${pct}%;"></span></div>
+      <div class="st-meta tnum">زمان پیش‌فرض/تنظیم‌شده: ${toFa(state.sessionTimeoutMin || 10)} دقیقه</div>
+    </div>
+  `;
+}
+
 export function applyA11yToDocument(a11y) {
   const html = document.documentElement;
   html.style.fontSize = `${((a11y.fontScale || 100) / 100) * 14}px`;

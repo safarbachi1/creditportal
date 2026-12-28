@@ -832,6 +832,58 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
         self.assertEqual(st_hd, 200, d_hd)
         self.assertEqual(d_hd["mode"], "hard")
 
+    def test_session_timeout_policies_and_group_revocation(self) -> None:
+        sa = self._login_admin("m.rad@rasa.ir", "RasaAdmin!2026#")
+        hr = self._login_admin("n.sharifi@rasa.ir", "RasaHR!2026#")
+        emp = self._login_employee("6219-8610-4428-9104")
+
+        # 1. Default session timeout is 10 minutes (600s) for both employees and admins
+        st_me, d_me, _ = emp.request("GET", "/api/v1/auth/me")
+        self.assertEqual(st_me, 200, d_me)
+        self.assertEqual(d_me["user"]["session_timeout_minutes"], 10)
+        self.assertGreater(d_me["user"]["session_remaining_seconds"], 540)
+        self.assertLessEqual(d_me["user"]["session_remaining_seconds"], 605)
+
+        st_sp, d_sp, _ = sa.request("GET", "/api/v1/admin/sessions/policies")
+        self.assertEqual(st_sp, 200, d_sp)
+        self.assertTrue(any(p["role"] == "employee" and p["timeout_minutes"] == 10 for p in d_sp["policies"]))
+
+        # 2. Group timeout update for employees (25 min) & single role update for hr (15 min)
+        st_ug, d_ug, _ = sa.request("PUT", "/api/v1/admin/sessions/policies", {
+            "target": "group", "group": "employees", "timeout_minutes": 25, "apply_to_active": True,
+        })
+        self.assertEqual(st_ug, 200, d_ug)
+        self.assertEqual(d_ug["timeout_minutes"], 25)
+        self.assertGreaterEqual(d_ug["updated_sessions"], 1)
+
+        st_me2, d_me2, _ = emp.request("GET", "/api/v1/auth/me")
+        self.assertEqual(st_me2, 200)
+        self.assertEqual(d_me2["user"]["session_timeout_minutes"], 25)
+        self.assertGreater(d_me2["user"]["session_remaining_seconds"], 1400)
+
+        st_ur, d_ur, _ = sa.request("PUT", "/api/v1/admin/sessions/policies", {
+            "target": "role", "role": "hr", "timeout_minutes": 15, "apply_to_active": True,
+        })
+        self.assertEqual(st_ur, 200, d_ur)
+
+        # Reject out-of-range timeout
+        st_bad, _, _ = sa.request("PUT", "/api/v1/admin/sessions/policies", {
+            "target": "role", "role": "hr", "timeout_minutes": 0,
+        })
+        self.assertEqual(st_bad, 400)
+
+        # 3. Bulk group revocation: employees revoked, level-2 admins revoked, superadmin stays alive
+        st_rg1, d_rg1, _ = sa.request("POST", "/api/v1/admin/sessions/revoke-group", {"group": "employees"})
+        self.assertEqual(st_rg1, 200, d_rg1)
+        self.assertGreaterEqual(d_rg1["revoked_count"], 1)
+        self.assertEqual(emp.request("GET", "/api/v1/auth/me")[0], 401)
+
+        st_rg2, d_rg2, _ = sa.request("POST", "/api/v1/admin/sessions/revoke-group", {"group": "level2_admins"})
+        self.assertEqual(st_rg2, 200, d_rg2)
+        self.assertGreaterEqual(d_rg2["revoked_count"], 1)
+        self.assertEqual(hr.request("GET", "/api/v1/auth/me")[0], 401)
+        self.assertEqual(sa.request("GET", "/api/v1/auth/me")[0], 200)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,8 +43,8 @@ class Settings:
     master_key: bytes
     webhook_secret: bytes
     csrf_secret: bytes
-    session_ttl_seconds: int = 3600 * 4
-    session_idle_seconds: int = 1800
+    session_ttl_seconds: int = 600
+    session_idle_seconds: int = 600
     otp_ttl_seconds: int = 120
     otp_max_attempts: int = 3
     login_max_failures: int = 5

@@ -666,8 +666,13 @@ def make_handler(app: RasaApplication):
                 providers = conn.execute(
                     "SELECT id, code, name, integration_pattern, auth_scheme, stores_summary, uptime_pct, color_hex, status FROM providers ORDER BY id"
                 ).fetchall()
+                anim_row = conn.execute(
+                    "SELECT value FROM ui_settings WHERE key = 'login_animation_model'"
+                ).fetchone()
+                login_anim = anim_row["value"] if anim_row and anim_row["value"] in {"glass", "flip"} else "glass"
                 resp: dict[str, Any] = {
                     "env": app.settings.env,
+                    "login_animation_model": login_anim,
                     "providers": [dict(r) for r in providers],
                     "stats": {
                         "active_providers": sum(1 for r in providers if r["status"] == "active"),
@@ -2072,6 +2077,39 @@ def make_handler(app: RasaApplication):
                 self._send_json(200, {
                     "controls": [{**dict(r), "verified_by_test": bool(r["verified_by_test"])} for r in rows]
                 })
+                return
+
+            if method == "GET" and path == "/api/v1/admin/ui-settings":
+                require_permission(principal, "sessions:read")
+                row = conn.execute("SELECT value FROM ui_settings WHERE key = 'login_animation_model'").fetchone()
+                val = row["value"] if row and row["value"] in {"glass", "flip"} else "glass"
+                self._send_json(200, {"login_animation_model": val})
+                return
+
+            if method == "PUT" and path == "/api/v1/admin/ui-settings":
+                require_permission(principal, "sessions:revoke")
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"login_animation_model"}))
+                val = require_str(body, "login_animation_model", 3, 16).lower()
+                if val not in {"glass", "flip"}:
+                    raise ValueError("مدل انیمیشن انتخاب‌شده معتبر نیست.")
+                with atomic(conn):
+                    conn.execute(
+                        """
+                        INSERT INTO ui_settings (key, value, updated_at)
+                        VALUES ('login_animation_model', ?, ?)
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                        """,
+                        (val, _now_iso()),
+                    )
+                    write_audit(
+                        conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                        actor_role=principal.role, action="ui_settings_updated",
+                        target_type="ui_settings", target_id="login_animation_model",
+                        outcome="success", level="info", ip_address=ip, request_id=rid,
+                        metadata={"login_animation_model": val},
+                    )
+                self._send_json(200, {"ok": True, "login_animation_model": val})
                 return
 
             if method == "GET" and path == "/api/v1/admin/sessions/policies":

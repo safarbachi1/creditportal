@@ -884,6 +884,16 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
         self.assertEqual(hr.request("GET", "/api/v1/auth/me")[0], 401)
         self.assertEqual(sa.request("GET", "/api/v1/auth/me")[0], 200)
 
+        # 4. Selectable login animation model ('glass' / 'flip') exposed via public overview
+        st_ov, d_ov, _ = sa.request("GET", "/api/v1/public/overview")
+        self.assertEqual(st_ov, 200)
+        self.assertEqual(d_ov["login_animation_model"], "glass")
+        st_ui, d_ui, _ = sa.request("PUT", "/api/v1/admin/ui-settings", {"login_animation_model": "flip"})
+        self.assertEqual(st_ui, 200, d_ui)
+        self.assertEqual(d_ui["login_animation_model"], "flip")
+        self.assertEqual(sa.request("GET", "/api/v1/public/overview")[1]["login_animation_model"], "flip")
+        self.assertEqual(sa.request("PUT", "/api/v1/admin/ui-settings", {"login_animation_model": "invalid"})[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()

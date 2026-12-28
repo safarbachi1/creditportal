@@ -787,6 +787,7 @@ function renderSessionsAdmin(state, perms) {
   const empPolicyMin = policies.find((p) => p.role === 'employee')?.timeout_minutes ?? 10;
   const l2PolicyMin = policies.find((p) => p.group === 'level2_admins')?.timeout_minutes ?? 10;
   const saPolicyMin = policies.find((p) => p.role === 'superadmin')?.timeout_minutes ?? 10;
+  const loginAnim = state.publicData?.login_animation_model === 'flip' ? 'flip' : 'glass';
 
   return `
     <div class="stack">
@@ -811,6 +812,45 @@ function renderSessionsAdmin(state, perms) {
       </div>
 
       ${canRevoke ? `
+        <div class="card card-pad">
+          <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <div>
+              <h3 class="card-title">مدل انیمیشن ورود و نمایش کارت</h3>
+              <p class="card-subtitle">انتخاب نمایش گرافیکی پس از تایید هویت در ورود کارکنان و مدیران</p>
+            </div>
+            <span class="badge badge-primary">مدل فعال: ${loginAnim === 'flip' ? 'مدل ۲ (چرخش سه‌بعدی)' : 'مدل ۱ (شیشه‌ای روشن)'}</span>
+          </div>
+          <div class="anim-picker-grid">
+            <div class="anim-picker-card ${loginAnim === 'glass' ? 'is-active' : ''}">
+              <div class="row-between">
+                <div class="fw-700 text-sm">مدل ۱ — شیشه‌ای روشن مینیمال</div>
+                ${loginAnim === 'glass' ? badge('فعال', 'badge-success') : ''}
+              </div>
+              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
+                سبک Apple Card: کپسول تایید هویت بالای کارت، کارت شیشه‌ای شفاف با عبور لطیف نور، نمایش شماره ۱۶ رقمی و محو شدن نرم روی داشبورد.
+              </div>
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm ${loginAnim === 'glass' ? 'btn-success' : 'btn-primary'}" data-action="save-login-anim" data-model="glass">${loginAnim === 'glass' ? 'انتخاب‌شده' : 'فعال‌سازی مدل ۱'}</button>
+                <button type="button" class="btn btn-sm btn-outline" data-action="preview-login-anim" data-model="glass">${icon('play', 'icon-sm')} پیش‌نمایش زنده</button>
+              </div>
+            </div>
+
+            <div class="anim-picker-card ${loginAnim === 'flip' ? 'is-active' : ''}">
+              <div class="row-between">
+                <div class="fw-700 text-sm">مدل ۲ — چرخش سه‌بعدی ساتن</div>
+                ${loginAnim === 'flip' ? badge('فعال', 'badge-success') : ''}
+              </div>
+              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
+                سبک BluBank / Revolut: ترسیم تیک سبز روی پشت کارت ← چرخش سه‌بعدی به روی کارت شفاف و ظاهر شدن دسته‌ای ۴×۴ شماره کارت و نام کاربر.
+              </div>
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm ${loginAnim === 'flip' ? 'btn-success' : 'btn-primary'}" data-action="save-login-anim" data-model="flip">${loginAnim === 'flip' ? 'انتخاب‌شده' : 'فعال‌سازی مدل ۲'}</button>
+                <button type="button" class="btn btn-sm btn-outline" data-action="preview-login-anim" data-model="flip">${icon('play', 'icon-sm')} پیش‌نمایش زنده</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="card card-pad">
           <div class="row-between" style="flex-wrap:wrap;gap:10px;margin-bottom:12px;">
             <div>

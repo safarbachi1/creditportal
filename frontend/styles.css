@@ -2401,6 +2401,183 @@ html[data-theme="dark"] .st-track { background: rgba(255, 255, 255, 0.1); }
   .sp-group-grid { grid-template-columns: 1fr; }
 }
 
+/* =========================================================================
+   Dual Login Card Animation Picker & Modern Models (Glass & 3D Satin Flip)
+   ========================================================================= */
+.anim-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.anim-picker-card {
+  background: var(--surface-alt);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  padding: 13px 14px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+html[data-theme="dark"] .anim-picker-card { border-color: rgba(148, 163, 184, 0.14); }
+.anim-picker-card.is-active {
+  background: var(--surface);
+  border-color: var(--primary-bright);
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.1);
+}
+@media (max-width: 820px) {
+  .anim-picker-grid { grid-template-columns: 1fr; }
+}
+
+.lc-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  backdrop-filter: blur(14px);
+  background: rgba(241, 247, 246, 0.72);
+  opacity: 0; animation: splashFadeIn 0.25s ease forwards;
+  transition: opacity 0.42s ease;
+}
+html[data-theme="dark"] .lc-overlay {
+  background: rgba(7, 13, 24, 0.74);
+}
+.lc-overlay.lc-mode-flip {
+  background: rgba(10, 22, 24, 0.62);
+}
+.lc-overlay.is-leaving { opacity: 0 !important; }
+.lc-wrap {
+  position: relative; display: flex; flex-direction: column;
+  align-items: center; gap: 18px; width: min(350px, 100%);
+  perspective: 1200px;
+}
+
+/* Model 1: Glass Reveal (Apple Card style) */
+.lc-glass-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 16px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9); color: #0f766e;
+  border: 1px solid rgba(13, 148, 136, 0.22);
+  font-size: 12.5px; font-weight: 700;
+  box-shadow: 0 6px 22px rgba(13, 148, 136, 0.14);
+  opacity: 0; transform: translateY(-12px) scale(0.94);
+  transition: all 0.46s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html[data-theme="dark"] .lc-glass-pill {
+  background: rgba(15, 23, 42, 0.85); color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.3);
+}
+.lc-glass-check path {
+  stroke-dasharray: 24; stroke-dashoffset: 24;
+  transition: stroke-dashoffset 0.38s 0.14s ease-out;
+}
+.lc-glass-card {
+  position: relative; overflow: hidden;
+  width: 100%; height: 200px; border-radius: 22px; padding: 22px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(226, 248, 244, 0.86) 52%, rgba(204, 242, 235, 0.9) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 28px 60px rgba(15, 118, 110, 0.2), 0 4px 12px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff;
+  color: #0f172a;
+  display: flex; flex-direction: column; justify-content: space-between;
+  opacity: 0; transform: translateY(34px) rotateX(14deg) scale(0.9);
+  transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html[data-theme="dark"] .lc-glass-card {
+  background: linear-gradient(135deg, rgba(19, 78, 74, 0.84) 0%, rgba(15, 23, 42, 0.88) 100%);
+  border-color: rgba(94, 234, 212, 0.3); color: #f8fafc;
+}
+.lc-glass-sheen {
+  position: absolute; inset: -40% -60%; pointer-events: none;
+  background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, 0.65) 50%, transparent 60%);
+  transform: translateX(-80%);
+}
+.lc-glass-mark {
+  width: 26px; height: 26px; border-radius: 8px;
+  background: linear-gradient(135deg, #0d9488, #047857);
+  color: #fff; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 800;
+}
+.lc-glass-num {
+  font-size: 19px; font-weight: 800; letter-spacing: 0.12em; text-align: center;
+}
+.lc-glass-lbl { font-size: 10px; opacity: 0.65; }
+.lc-glass-name { font-size: 14.5px; font-weight: 800; }
+.lc-glass-status {
+  font-size: 10.5px; font-weight: 700; padding: 3px 10px;
+  border-radius: 99px; background: rgba(13, 148, 136, 0.14); color: #0f766e;
+}
+html[data-theme="dark"] .lc-glass-status { color: #5eead4; background: rgba(45, 212, 191, 0.18); }
+.lc-skip-soft {
+  background: rgba(15, 23, 42, 0.08); color: #334155;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+html[data-theme="dark"] .lc-skip-soft {
+  background: rgba(255, 255, 255, 0.12); color: #e2e8f0;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.lc-mode-glass.is-run .lc-glass-pill { opacity: 1; transform: translateY(0) scale(1); }
+.lc-mode-glass.is-run .lc-glass-check path { stroke-dashoffset: 0; }
+.lc-mode-glass.is-show .lc-glass-card { opacity: 0.92; transform: translateY(0) rotateX(0deg) scale(1); }
+.lc-mode-glass.is-show .lc-glass-sheen { animation: lcGlassSweep 1.15s 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes lcGlassSweep { to { transform: translateX(85%); } }
+.lc-mode-glass.is-leaving .lc-glass-card { transform: translateY(-20px) scale(0.95); }
+
+/* Model 2: 3D Satin Flip (BluBank / Revolut style) */
+.lc-orb {
+  position: absolute; width: 280px; height: 280px; border-radius: 999px;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.3), transparent 70%);
+  filter: blur(20px); pointer-events: none;
+}
+.lc-flip-scene {
+  width: 100%; height: 202px; perspective: 1200px; position: relative; z-index: 2;
+  opacity: 0; transform: scale(0.86) translateY(18px);
+  transition: opacity 0.4s ease, transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lc-flipper {
+  width: 100%; height: 100%; position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.34, 1.26, 0.5, 1);
+}
+.lc-face {
+  position: absolute; inset: 0; border-radius: 22px; padding: 22px;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+}
+.lc-back {
+  background: linear-gradient(145deg, #064e3b, #0f172a);
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  align-items: center; justify-content: center; gap: 10px; color: #ecfdf5;
+  box-shadow: 0 28px 58px rgba(6, 78, 59, 0.4);
+}
+.lc-ring { stroke-dasharray: 164; stroke-dashoffset: 164; transition: stroke-dashoffset 0.48s ease-out; }
+.lc-tick { stroke-dasharray: 38; stroke-dashoffset: 38; transition: stroke-dashoffset 0.3s 0.32s ease-out; }
+.lc-back-txt { font-size: 13px; font-weight: 700; }
+.lc-front {
+  transform: rotateY(180deg);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(13, 92, 84, 0.86) 55%, rgba(6, 78, 59, 0.9) 100%);
+  border: 1px solid rgba(110, 231, 183, 0.35); color: #f8fafc;
+  box-shadow: 0 30px 64px rgba(15, 23, 42, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.lc-front-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; color: #d1fae5; }
+.lc-front-badge {
+  font-size: 10px; font-weight: 700; padding: 2px 9px; border-radius: 99px;
+  background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.32);
+}
+.lc-front-num {
+  font-size: 19px; font-weight: 800; letter-spacing: 0.08em;
+  display: flex; justify-content: center; gap: 10px;
+}
+.lc-seg { display: inline-block; opacity: 0; transform: translateY(6px); transition: all 0.28s ease; }
+.lc-lbl { font-size: 9.5px; color: #a7f3d0; }
+.lc-name { font-size: 14.5px; font-weight: 800; }
+.lc-dept { font-size: 10.5px; color: #d1fae5; opacity: 0.85; }
+.lc-mode-flip.is-in .lc-flip-scene { opacity: 1; transform: scale(1) translateY(0); }
+.lc-mode-flip.is-in .lc-ring { stroke-dashoffset: 0; }
+.lc-mode-flip.is-in .lc-tick { stroke-dashoffset: 0; }
+.lc-mode-flip.is-flipped .lc-flipper { transform: rotateY(180deg); }
+.lc-mode-flip.is-flipped .lc-seg { opacity: 1; transform: translateY(0); }
+.lc-mode-flip.is-flipped .lc-seg-1 { transition-delay: 0.1s; }
+.lc-mode-flip.is-flipped .lc-seg-2 { transition-delay: 0.22s; }
+.lc-mode-flip.is-flipped .lc-seg-3 { transition-delay: 0.34s; }
+.lc-mode-flip.is-flipped .lc-seg-4 { transition-delay: 0.46s; }
+.lc-mode-flip.is-leaving .lc-flip-scene { opacity: 0; transform: scale(0.84) translateY(-28px); }
+
 /* Full Responsive Breakpoints */
 @media (max-width: 1120px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

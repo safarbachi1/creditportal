@@ -518,12 +518,15 @@ async function loadAdminTab(tab) {
     } else if (chosen === 'rbac_admin') {
       state.rbacData = await apiRequest('GET', '/api/v1/admin/roles');
     } else if (chosen === 'sessions_admin') {
-      const [ss, sp] = await Promise.all([
+      const [ss, sp, us] = await Promise.all([
         apiRequest('GET', '/api/v1/admin/sessions'),
         apiRequest('GET', '/api/v1/admin/sessions/policies'),
+        apiRequest('GET', '/api/v1/admin/ui-settings'),
       ]);
       state.adminSessions = ss.sessions || [];
       state.adminSessionPolicies = sp.policies || [];
+      if (state.publicData) state.publicData.login_animation_model = us.login_animation_model || 'glass';
+      else state.publicData = { login_animation_model: us.login_animation_model || 'glass' };
       const mePol = state.adminSessionPolicies.find((p) => p.role === state.user?.role);
       if (mePol) state.sessionTimeoutMin = mePol.timeout_minutes;
       const curSes = state.adminSessions.find((s) => s.current);
@@ -1259,6 +1262,21 @@ document.addEventListener('click', async (ev) => {
       });
       toast(`مهلت نقش به ${toFa(res.timeout_minutes)} دقیقه تغییر کرد.`);
       await loadAdminTab('sessions_admin');
+    } else if (a === 'save-login-anim') {
+      const model = btn.dataset.model === 'flip' ? 'flip' : 'glass';
+      const res = await apiRequest('PUT', '/api/v1/admin/ui-settings', { login_animation_model: model });
+      if (!state.publicData) state.publicData = {};
+      state.publicData.login_animation_model = res.login_animation_model;
+      toast(model === 'flip' ? 'مدل ۲ (چرخش سه‌بعدی ساتن) فعال شد.' : 'مدل ۱ (شیشه‌ای روشن مینیمال) فعال شد.');
+      render();
+    } else if (a === 'preview-login-anim') {
+      const model = btn.dataset.model === 'flip' ? 'flip' : 'glass';
+      await playLoginCelebration(state.user || {
+        full_name: 'امیرحسین رضایی',
+        department: 'فناوری و محصول',
+        principal_type: 'employee',
+        rasa_id: '6219-8610-4428-9104',
+      }, model);
     } else if (a === 'sb-tab') {
       state.sandboxTab = btn.dataset.tab;
       state.sidebarOpen = false;
@@ -1851,62 +1869,95 @@ function showTotpQrResult(name, res) {
   openModal('اتصال Google Authenticator', body, `<button type="button" class="btn btn-primary" data-action="close-modal">ذخیره و بستن</button>`);
 }
 
-function playLoginCelebration(user) {
+function playLoginCelebration(user, forceModel = null) {
   return new Promise((resolve) => {
     const existing = document.getElementById('loginSplashOverlay');
     if (existing) existing.remove();
 
+    const model = forceModel || (state.publicData?.login_animation_model === 'flip' ? 'flip' : 'glass');
     const isEmp = user?.principal_type === 'employee';
     const rawNum = isEmp && user?.rasa_id
       ? String(user.rasa_id)
       : `6219-8610-0000-${String((user?.id || '0000').replace(/\D/g, '').padStart(4, '0')).slice(-4)}`;
+    const segs = rawNum.split('-');
     const fullName = String(user?.full_name || 'کاربر سامانه');
     const subRole = isEmp ? (user?.department || 'خدمات رفاهی کارکنان') : (user?.department || 'مدیریت سامانه رسا');
 
     const overlay = document.createElement('div');
     overlay.id = 'loginSplashOverlay';
-    overlay.className = 'login-splash';
-    overlay.innerHTML = `
-      <div class="splash-card-wrap">
-        <div class="splash-check-stage">
-          <svg class="splash-check-svg" viewBox="0 0 80 80" aria-hidden="true">
-            <circle class="splash-check-ring" cx="40" cy="40" r="34" />
-            <path class="splash-check-tick" d="M24 41 L35 52 L57 29" />
-          </svg>
-          <div class="splash-check-label">احراز هویت با موفقیت انجام شد</div>
-        </div>
+    overlay.className = `lc-overlay lc-mode-${model}`;
 
-        <div class="splash-credit-card">
-          <div class="splash-card-sheen"></div>
-          <div class="splash-card-top">
-            <div class="splash-card-brand">
-              ${icon('shield', 'icon-sm')}
-              <span>کارت اعتبار رسا</span>
+    if (model === 'flip') {
+      overlay.innerHTML = `
+        <div class="lc-wrap">
+          <div class="lc-orb"></div>
+          <div class="lc-flip-scene">
+            <div class="lc-flipper">
+              <div class="lc-face lc-back">
+                <svg width="66" height="66" viewBox="0 0 64 64" aria-hidden="true">
+                  <circle class="lc-ring" cx="32" cy="32" r="26" fill="rgba(16,185,129,0.14)" stroke="#34d399" stroke-width="3" />
+                  <path class="lc-tick" d="M20 33l8 8 16-17" fill="none" stroke="#6ee7b7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <div class="lc-back-txt">هویت تایید شد</div>
+              </div>
+              <div class="lc-face lc-front">
+                <div class="row-between">
+                  <span class="lc-front-brand">${icon('shield', 'icon-sm')} <span>اعتبار رفاهی رسا</span></span>
+                  <span class="lc-front-badge">فعال</span>
+                </div>
+                <div class="lc-front-num mono" dir="ltr">
+                  ${segs.map((sg, i) => `<span class="lc-seg lc-seg-${i + 1}">${escapeHtml(sg)}</span>`).join('')}
+                </div>
+                <div class="row-between" style="align-items:flex-end;">
+                  <div>
+                    <div class="lc-lbl">${isEmp ? 'دارنده کارت' : 'کاربر مجاز'}</div>
+                    <div class="lc-name">${escapeHtml(fullName)}</div>
+                  </div>
+                  <div class="lc-dept">${escapeHtml(subRole)}</div>
+                </div>
+              </div>
             </div>
-            <div class="splash-card-chip"></div>
           </div>
-          <div class="splash-card-num mono" id="splashCardNum" dir="ltr"></div>
-          <div class="splash-card-bottom">
-            <div>
-              <div class="splash-holder-lbl">${isEmp ? 'دارنده کارت' : 'کاربر مجاز'}</div>
-              <div class="splash-holder-name">${escapeHtml(fullName)}</div>
-            </div>
-            <div class="splash-holder-sub">${escapeHtml(subRole)}</div>
-          </div>
-          <div class="splash-progress"><span class="splash-progress-bar"></span></div>
+          <button type="button" class="splash-skip-btn" id="splashSkipBtn">ادامه به داشبورد</button>
         </div>
-
-        <button type="button" class="splash-skip-btn" id="splashSkipBtn">ورود به داشبورد</button>
-      </div>
-    `;
+      `;
+    } else {
+      overlay.innerHTML = `
+        <div class="lc-wrap">
+          <div class="lc-glass-pill">
+            <svg class="lc-glass-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+            <span>ورود تایید شد</span>
+          </div>
+          <div class="lc-glass-card">
+            <div class="lc-glass-sheen"></div>
+            <div class="row-between">
+              <div class="row" style="gap:8px;">
+                <span class="lc-glass-mark">ر</span>
+                <span style="font-size:12.5px;font-weight:800;">کارت اعتبار رسا</span>
+              </div>
+              <span class="splash-card-chip" style="width:32px;height:22px;"></span>
+            </div>
+            <div class="lc-glass-num mono" dir="ltr">${escapeHtml(segs.join('  '))}</div>
+            <div class="row-between" style="align-items:flex-end;">
+              <div>
+                <div class="lc-glass-lbl">${isEmp ? 'دارنده کارت' : 'کاربر مجاز'}</div>
+                <div class="lc-glass-name">${escapeHtml(fullName)}</div>
+              </div>
+              <span class="lc-glass-status">فعال</span>
+            </div>
+          </div>
+          <button type="button" class="splash-skip-btn lc-skip-soft" id="splashSkipBtn">ادامه به داشبورد</button>
+        </div>
+      `;
+    }
     document.body.appendChild(overlay);
 
     let done = false;
-    let typeTimer = null;
+    const timers = [];
     const finish = () => {
       if (done) return;
       done = true;
-      if (typeTimer) clearInterval(typeTimer);
+      timers.forEach(clearTimeout);
       overlay.classList.add('is-leaving');
       setTimeout(() => {
         overlay.remove();
@@ -1914,26 +1965,19 @@ function playLoginCelebration(user) {
       }, 420);
     };
 
-    const numEl = document.getElementById('splashCardNum');
     const skipBtn = document.getElementById('splashSkipBtn');
     if (skipBtn) skipBtn.addEventListener('click', finish);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) finish(); });
 
-    setTimeout(() => {
-      overlay.classList.add('show-card');
-      let idx = 0;
-      const chars = rawNum.split('');
-      typeTimer = setInterval(() => {
-        if (!numEl || idx >= chars.length) {
-          clearInterval(typeTimer);
-          return;
-        }
-        numEl.textContent += chars[idx];
-        idx += 1;
-      }, 52);
-    }, 680);
-
-    setTimeout(finish, 2950);
+    if (model === 'flip') {
+      timers.push(setTimeout(() => overlay.classList.add('is-in'), 60));
+      timers.push(setTimeout(() => overlay.classList.add('is-flipped'), 920));
+      timers.push(setTimeout(finish, 2850));
+    } else {
+      timers.push(setTimeout(() => overlay.classList.add('is-run'), 60));
+      timers.push(setTimeout(() => overlay.classList.add('is-show'), 320));
+      timers.push(setTimeout(finish, 2350));
+    }
   });
 }
 

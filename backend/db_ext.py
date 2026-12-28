@@ -298,6 +298,21 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
             "INSERT OR IGNORE INTO session_policies (role, timeout_minutes, updated_at) VALUES (?, 10, ?)",
             (rname, now_sp),
         )
+
+    # UI appearance settings (e.g., selectable login card animation model).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ui_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO ui_settings (key, value, updated_at) VALUES ('login_animation_model', 'glass', ?)",
+        (now_sp,),
+    )
     conn.commit()
 
     if master_key:

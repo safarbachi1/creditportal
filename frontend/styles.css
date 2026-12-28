@@ -3000,6 +3000,11 @@ html, body, .shell { overflow-x: clip; }
   transition: opacity 0.16s ease, transform 0.16s ease;
 }
 .row-hover-notif.show { opacity: 1; transform: translate(-50%, 0); }
+body:has(#rowDetailSheet) #rowHoverNotif {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 
 @media (max-width: 480px) {
   .brand-title { display: none; }

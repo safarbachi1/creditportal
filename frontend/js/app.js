@@ -2174,6 +2174,8 @@ function closeRowDetailSheet() {
 
 function openEmpDetailSheet(e) {
   closeRowDetailSheet();
+  const hoverPill = document.getElementById('rowHoverNotif');
+  if (hoverPill) hoverPill.classList.remove('show');
   const perms = new Set(state.user?.permissions || []);
   const el = document.createElement('div');
   el.id = 'rowDetailSheet';
@@ -2217,7 +2219,7 @@ function openEmpDetailSheet(e) {
 function initRowHoverNotif() {
   let hoverEl = null;
   document.addEventListener('pointerenter', (ev) => {
-    if (window.innerWidth <= 900 || !ev.target || !ev.target.closest) return;
+    if (window.innerWidth <= 900 || document.getElementById('rowDetailSheet') || !ev.target || !ev.target.closest) return;
     const tr = ev.target.closest('tr[data-row-emp]');
     if (!tr) return;
     const emp = state.adminEmployees.find((x) => x.id === tr.dataset.rowEmp);
@@ -2241,6 +2243,20 @@ function initRowHoverNotif() {
     const tr = ev.target.closest('tr[data-row-emp]');
     if (tr) hoverEl.classList.remove('show');
   }, true);
+
+  document.addEventListener('pointerdown', (ev) => {
+    const sheet = document.getElementById('rowDetailSheet');
+    if (!sheet || !ev.target) return;
+    if (sheet.contains(ev.target)) return;
+    if (ev.target.closest && ev.target.closest('[data-action="emp-detail-sheet"], .emp-mobile-row')) return;
+    closeRowDetailSheet();
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && document.getElementById('rowDetailSheet')) {
+      closeRowDetailSheet();
+    }
+  });
 }
 
 function initDrawerSwipeGesture() {

@@ -371,7 +371,7 @@ function renderEmployees(state, perms) {
             <button type="button" class="pill ${f === s.id ? 'active' : ''}" data-action="admin-emp-filter" data-status="${s.id}">${s.label}</button>
           `).join('')}
         </div>
-        <span class="text-xs text-muted tnum">تعداد: ${toFa(rows.length)} کارمند</span>
+        <span class="text-xs text-muted tnum">تعداد: ${toFa(rows.length)} نفر</span>
       </div>
       <div class="table-wrap emp-desktop-wrap">
         <table class="table emp-compact-table">

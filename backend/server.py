@@ -28,11 +28,13 @@ from .audit import verify_audit_chain, write_audit
 from .auth import (
     AuthError,
     Principal,
+    confirm_employee_password_reset,
     create_session,
     get_role_session_timeout_seconds,
     get_session_timing,
     login_admin,
     request_employee_otp,
+    request_employee_password_reset,
     require_any_permission,
     require_permission,
     resolve_session,
@@ -726,6 +728,33 @@ def make_handler(app: RasaApplication):
             # -----------------------------------------------------------------
             # Authentication
             # -----------------------------------------------------------------
+            if method == "POST" and path == "/api/v1/auth/employee/forgot-password/request":
+                if not self._check_bucket(f"emp_forgot:{ip}", app.settings.rate_limit_forgot_per_min, 60):
+                    return
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"mobile"}))
+                mob = require_str(body, "mobile", 10, 16)
+                if not self._check_bucket(f"emp_forgot_mob:{normalize_digits(mob)}", 5 if app.settings.env == "test" else 3, 300):
+                    return
+                result = request_employee_password_reset(conn, app.settings, mob, ip, rid)
+                self._send_json(200, result)
+                return
+
+            if method == "POST" and path == "/api/v1/auth/employee/forgot-password/confirm":
+                if not self._check_bucket(f"emp_forgot_cfm:{ip}", app.settings.rate_limit_auth_per_min, 60):
+                    return
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"challenge_id", "mobile", "otp_code", "new_password"}))
+                ch_id = require_str(body, "challenge_id", 4, 48)
+                mob = require_str(body, "mobile", 10, 16)
+                code = require_str(body, "otp_code", 6, 8)
+                new_pw = require_str(body, "new_password", 8, 128)
+                if not self._check_bucket(f"emp_forgot_ch:{ch_id}", 8, 300):
+                    return
+                result = confirm_employee_password_reset(conn, app.settings, ch_id, mob, code, new_pw, ip, rid)
+                self._send_json(200, result)
+                return
+
             if method == "POST" and path == "/api/v1/auth/employee/request-otp":
                 body, _ = self._read_json()
                 reject_unknown_keys(body, frozenset({"identifier"}))

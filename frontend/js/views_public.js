@@ -774,19 +774,48 @@ export function renderEmployeeLogin(state) {
           <div style="text-align:center;margin-bottom:16px;">
             <div class="text-xs fw-700 text-primary">خوش آمدید</div>
             <h1 style="font-size:21px;font-weight:800;margin:4px 0;">
-              ${mode === 'register' ? 'درخواست عضویت' : 'ورود به پنل کارکنان'}
+              ${mode === 'register' ? 'درخواست عضویت' : mode === 'forgot' ? 'بازیابی رمز عبور' : 'ورود به پنل کارکنان'}
             </h1>
             <p class="text-xs text-muted" style="margin:0;">
-              ${mode === 'register' ? 'مشخصات خود را جهت بررسی منابع انسانی ثبت کنید.' : 'با شناسه رسا، کد ملی یا شماره همراه وارد شوید.'}
+              ${mode === 'register' ? 'مشخصات خود را جهت بررسی منابع انسانی ثبت کنید.' : mode === 'forgot' ? 'شماره همراه ثبت‌شده خود را وارد کنید تا کد تایید بازیابی پیامک شود.' : 'با شناسه رسا، کد ملی یا شماره همراه وارد شوید.'}
             </p>
           </div>
 
           <div class="segmented-tabs">
             <button type="button" class="seg-btn ${mode === 'login' ? 'active' : ''}" data-action="emp-auth-mode" data-mode="login">ورود پیامکی</button>
             <button type="button" class="seg-btn ${mode === 'register' ? 'active' : ''}" data-action="emp-auth-mode" data-mode="register">درخواست عضویت</button>
+            <button type="button" class="seg-btn ${mode === 'forgot' ? 'active' : ''}" data-action="emp-auth-mode" data-mode="forgot">فراموشی رمز</button>
           </div>
 
-          ${mode === 'register' ? `
+          ${mode === 'forgot' ? (step === 2 ? `
+            <form id="empForgotConfirmForm" class="stack-sm">
+              <div class="field">
+                <div class="row-between">
+                  <label class="label" for="fpOtp">کد ۶ رقمی پیامک‌شده (${escapeHtml(toFa(state.empLogin.maskedMobile || ''))})</label>
+                  <button type="button" class="btn btn-sm btn-outline" data-action="emp-otp-back">تغییر شماره</button>
+                </div>
+                <input id="fpOtp" class="input id-ltr" style="text-align:center;font-size:18px;letter-spacing:0.3em;" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(state.empLogin.devOtp || '')}" placeholder="••••••" required />
+              </div>
+              ${state.empLogin.devOtp ? `<div class="text-xs text-muted id-ltr" style="text-align:center;">کد تست: ${escapeHtml(toFa(state.empLogin.devOtp))}</div>` : ''}
+              <div class="field">
+                <label class="label" for="fpNewPw">رمز عبور جدید (حداقل ۸ کاراکتر، حروف و عدد)</label>
+                <input id="fpNewPw" class="input" type="password" minlength="8" maxlength="128" required />
+              </div>
+              <div class="field">
+                <label class="label" for="fpNewPw2">تکرار رمز عبور جدید</label>
+                <input id="fpNewPw2" class="input" type="password" minlength="8" maxlength="128" required />
+              </div>
+              <button type="submit" class="btn btn-success btn-full btn-lg">تایید و ثبت رمز جدید</button>
+            </form>
+          ` : `
+            <form id="empForgotReqForm" class="stack-sm">
+              <div class="field">
+                <label class="label" for="fpMobile">شماره همراه ثبت‌شده</label>
+                <input id="fpMobile" class="input id-ltr" type="tel" inputmode="numeric" maxlength="11" placeholder="09123456789" value="${escapeHtml(state.empLogin.forgotMobile || '')}" required />
+              </div>
+              <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">ارسال کد تایید پیامکی ${icon('arrowLeft', 'icon-sm')}</button>
+            </form>
+          `) : mode === 'register' ? `
             <form id="empRegisterForm" class="stack-sm">
               <div class="field"><label class="label">نام و نام خانوادگی</label><input id="regName" class="input" type="text" required maxlength="80" /></div>
               <div class="grid-2" style="gap:8px;">
@@ -814,6 +843,7 @@ export function renderEmployeeLogin(state) {
               </div>
               <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">دریافت کد ورود ${icon('arrowLeft', 'icon-sm')}</button>
               <button type="button" class="btn btn-outline btn-full" data-action="emp-sso-login" data-emp-id="EMP-1001">ورود یکپارچه سازمانی</button>
+              <button type="button" class="btn btn-sm" style="background:transparent;color:var(--primary);margin:2px auto 0;font-weight:600;" data-action="emp-auth-mode" data-mode="forgot">فراموشی رمز عبور با شماره موبایل؟</button>
             </form>
           ` : step === 3 ? `
             <form id="empTotpVerifyForm" class="stack-sm">

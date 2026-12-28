@@ -261,6 +261,13 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
         conn.execute("ALTER TABLE employees ADD COLUMN totp_updated_at TEXT")
     if "totp_last_step" not in emp_cols:
         conn.execute("ALTER TABLE employees ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0")
+    if "password_hash" not in emp_cols:
+        conn.execute("ALTER TABLE employees ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
+
+    # Separate login OTP challenges from mobile password-reset OTP challenges.
+    otp_cols = {r["name"] for r in conn.execute("PRAGMA table_info(otp_challenges)").fetchall()}
+    if "purpose" not in otp_cols:
+        conn.execute("ALTER TABLE otp_challenges ADD COLUMN purpose TEXT NOT NULL DEFAULT 'login'")
 
     # Performance composite indexes on hot queries (safe after column migrations).
     conn.executescript("""

@@ -962,6 +962,65 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
             rl.allow(f"bot:{i}", 5, 60)
         self.assertLessEqual(len(rl._buckets), 120)
 
+    def test_employee_mobile_forgot_password_flow(self) -> None:
+        # 1. Non-enumerating response on unknown mobile number
+        anon = TestClient("127.0.0.1", self.port)
+        st_u, d_u, _ = anon.request("POST", "/api/v1/auth/employee/forgot-password/request", {"mobile": "09350009999"})
+        self.assertEqual(st_u, 200)
+        self.assertTrue(d_u["ok"])
+        self.assertNotIn("dev_otp_code", d_u)
+
+        # 2. Log in EMP-1001 first so we can verify session revocation after password reset
+        emp_sess = self._login_employee("6219-8610-4428-9104")
+        st_me1, _, _ = emp_sess.request("GET", "/api/v1/auth/me")
+        self.assertEqual(st_me1, 200)
+
+        # 3. Request reset OTP using EMP-1001's seeded mobile number
+        conn = self.app.open_db()
+        from backend.security import decrypt_field
+        row = conn.execute("SELECT mobile_enc FROM employees WHERE id = 'EMP-1001'").fetchone()
+        conn.close()
+        mob = decrypt_field(self.app.settings.master_key, row["mobile_enc"], "mobile")
+        st_rq, d_rq, _ = anon.request("POST", "/api/v1/auth/employee/forgot-password/request", {"mobile": mob})
+        self.assertEqual(st_rq, 200)
+        self.assertIn("dev_otp_code", d_rq)
+        ch_id = d_rq["challenge_id"]
+        otp = d_rq["dev_otp_code"]
+
+        # 4. Reset OTP must NOT be usable on login verify-otp endpoint (purpose separation)
+        st_cross, _, _ = anon.request("POST", "/api/v1/auth/employee/verify-otp", {"challenge_id": ch_id, "otp_code": otp})
+        self.assertEqual(st_cross, 401)
+
+        # 5. Weak password rejected
+        st_weak, _, _ = anon.request("POST", "/api/v1/auth/employee/forgot-password/confirm", {
+            "challenge_id": ch_id, "mobile": mob, "otp_code": otp, "new_password": "onlyletters",
+        })
+        self.assertIn(st_weak, {400, 401})
+
+        # 6. Valid confirm sets hashed password & revokes prior employee session
+        st_ok, d_ok, _ = anon.request("POST", "/api/v1/auth/employee/forgot-password/confirm", {
+            "challenge_id": ch_id, "mobile": mob, "otp_code": otp, "new_password": "NewPass@1405",
+        })
+        self.assertEqual(st_ok, 200, d_ok)
+        self.assertGreaterEqual(d_ok["revoked_sessions"], 1)
+
+        # Prior session MUST now be revoked
+        st_me2, _, _ = emp_sess.request("GET", "/api/v1/auth/me")
+        self.assertEqual(st_me2, 401)
+
+        # Replay consumed reset challenge MUST fail
+        st_rep, _, _ = anon.request("POST", "/api/v1/auth/employee/forgot-password/confirm", {
+            "challenge_id": ch_id, "mobile": mob, "otp_code": otp, "new_password": "AnotherPass@1405",
+        })
+        self.assertEqual(st_rep, 401)
+
+        # Stored password must be hashed, never plaintext
+        conn = self.app.open_db()
+        pw_row = conn.execute("SELECT password_hash FROM employees WHERE id = 'EMP-1001'").fetchone()
+        conn.close()
+        self.assertTrue(pw_row["password_hash"])
+        self.assertNotIn("NewPass@1405", pw_row["password_hash"])
+
 
 if __name__ == "__main__":
     unittest.main()

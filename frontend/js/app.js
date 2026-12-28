@@ -14,7 +14,7 @@ import {
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
-const MOD_VER = '34';
+const MOD_VER = '35';
 const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
 const lazyPending = {};
 const LAZY_IMPORTERS = {
@@ -1454,6 +1454,44 @@ document.addEventListener('submit', async (ev) => {
       state.supportOpen = false;
       toast(`درخواست ثبت و با کد ${res.ticket_id} به پشتیبانی ارجاع شد.`);
       renderWidgets();
+    } else if (f.id === 'empForgotReqForm') {
+      const mobile = document.getElementById('fpMobile').value.trim();
+      const res = await apiRequest('POST', '/api/v1/auth/employee/forgot-password/request', { mobile });
+      state.empLogin = {
+        ...state.empLogin,
+        mode: 'forgot',
+        step: 2,
+        forgotMobile: mobile,
+        challengeId: res.challenge_id,
+        maskedMobile: res.masked_mobile || mobile,
+        devOtp: res.dev_otp_code || '',
+      };
+      toast(res.message || 'کد بازیابی پیامک شد.');
+      render();
+    } else if (f.id === 'empForgotConfirmForm') {
+      const otpCode = document.getElementById('fpOtp').value.trim();
+      const newPw = document.getElementById('fpNewPw').value;
+      const newPw2 = document.getElementById('fpNewPw2').value;
+      if (newPw !== newPw2) {
+        toast('تکرار رمز عبور جدید با مقدار واردشده مطابقت ندارد.', 'error');
+        return;
+      }
+      const res = await apiRequest('POST', '/api/v1/auth/employee/forgot-password/confirm', {
+        challenge_id: state.empLogin.challengeId,
+        mobile: state.empLogin.forgotMobile,
+        otp_code: otpCode,
+        new_password: newPw,
+      });
+      toast(res.message || 'رمز عبور جدید با موفقیت ثبت شد.');
+      state.empLogin = {
+        ...state.empLogin,
+        mode: 'login',
+        step: 1,
+        challengeId: '',
+        devOtp: '',
+        forgotMobile: '',
+      };
+      render();
     } else if (f.id === 'empRegisterForm') {
       const res = await apiRequest('POST', '/api/v1/auth/employee/register', {
         full_name: document.getElementById('regName').value.trim(),

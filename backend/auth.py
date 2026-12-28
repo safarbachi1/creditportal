@@ -15,6 +15,7 @@ from .security import (
     decrypt_totp_secret,
     generate_opaque_token,
     generate_otp_code,
+    hash_password,
     hash_token,
     hmac_hex,
     normalize_digits,
@@ -305,9 +306,9 @@ def request_employee_otp(
     if _is_locked(emp["locked_until"]):
         raise AuthError("حساب به دلیل تلاش‌های ناموفق موقتاً قفل شده است.", 429, "ACCOUNT_LOCKED")
 
-    # Invalidate any unconsumed OTP for this employee
+    # Invalidate any unconsumed login OTP for this employee
     conn.execute(
-        "UPDATE otp_challenges SET consumed = 1 WHERE employee_id = ? AND consumed = 0",
+        "UPDATE otp_challenges SET consumed = 1 WHERE employee_id = ? AND consumed = 0 AND purpose = 'login'",
         (emp["id"],),
     )
     otp_code = generate_otp_code()
@@ -317,8 +318,8 @@ def request_employee_otp(
 
     conn.execute(
         """
-        INSERT INTO otp_challenges (id, employee_id, otp_digest, attempts, consumed, expires_at, created_at)
-        VALUES (?, ?, ?, 0, 0, ?, ?)
+        INSERT INTO otp_challenges (id, employee_id, otp_digest, attempts, consumed, expires_at, created_at, purpose)
+        VALUES (?, ?, ?, 0, 0, ?, ?, 'login')
         """,
         (challenge_id, emp["id"], otp_digest, expires_at, _utc_now().isoformat()),
     )
@@ -392,7 +393,7 @@ def verify_employee_otp(
     user_agent: str,
     request_id: str,
 ) -> tuple[dict[str, Any], str | None, str | None]:
-    row = conn.execute("SELECT * FROM otp_challenges WHERE id = ?", (challenge_id,)).fetchone()
+    row = conn.execute("SELECT * FROM otp_challenges WHERE id = ? AND purpose = 'login'", (challenge_id,)).fetchone()
     if not row or row["consumed"] == 1:
         raise AuthError("کد یکبار مصرف نامعتبر یا مصرف‌شده است.", 401, "INVALID_OTP")
 
@@ -455,6 +456,145 @@ def verify_employee_otp(
     return _finalize_employee_login(conn, settings, emp, challenge_id, ip_address, user_agent, request_id)
 
 
+def request_employee_password_reset(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    mobile: str,
+    ip_address: str,
+    request_id: str,
+) -> dict[str, Any]:
+    cleaned = normalize_digits(mobile).strip()
+    if len(cleaned) != 11 or not cleaned.startswith("09") or not cleaned.isdigit():
+        raise AuthError("شماره همراه باید ۱۱ رقم و با ۰۹ شروع شود.", 400, "INVALID_MOBILE")
+
+    generic_msg = "در صورت ثبت این شماره همراه در سامانه، کد تایید ۶ رقمی بازیابی رمز پیامک شد."
+    idx = blind_index(settings.master_key, cleaned, "mobile")
+    emp = conn.execute(
+        "SELECT * FROM employees WHERE mobile_idx = ? AND archived_at IS NULL",
+        (idx,),
+    ).fetchone()
+    if not emp or emp["status"] == "exited":
+        write_audit(
+            conn, actor_id="ANONYMOUS", actor_name="ناشناس", actor_role="anonymous",
+            action="employee_password_reset_unknown_mobile", target_type="auth", target_id="unknown",
+            outcome="ignored", level="security", ip_address=ip_address, request_id=request_id,
+        )
+        return {
+            "ok": True,
+            "message": generic_msg,
+            "challenge_id": f"RST-{uuid.uuid4().hex[:14]}",
+            "masked_mobile": f"{cleaned[:4]}***{cleaned[-4:]}",
+            "expires_in_seconds": settings.otp_ttl_seconds,
+        }
+
+    # Invalidate prior unconsumed reset challenges for this employee
+    conn.execute(
+        "UPDATE otp_challenges SET consumed = 1 WHERE employee_id = ? AND consumed = 0 AND purpose = 'reset'",
+        (emp["id"],),
+    )
+    otp_code = generate_otp_code()
+    challenge_id = f"RST-{uuid.uuid4().hex[:14]}"
+    otp_digest = hmac_hex(settings.master_key, f"reset:{challenge_id}:{otp_code}")
+    expires_at = (_utc_now() + timedelta(seconds=settings.otp_ttl_seconds)).isoformat()
+    conn.execute(
+        """
+        INSERT INTO otp_challenges (id, employee_id, otp_digest, attempts, consumed, expires_at, created_at, purpose)
+        VALUES (?, ?, ?, 0, 0, ?, ?, 'reset')
+        """,
+        (challenge_id, emp["id"], otp_digest, expires_at, _utc_now().isoformat()),
+    )
+    write_audit(
+        conn, actor_id=emp["id"], actor_name=emp["full_name"], actor_role="employee",
+        action="employee_password_reset_requested", target_type="auth_challenge", target_id=challenge_id,
+        outcome="success", level="security", ip_address=ip_address, request_id=request_id,
+    )
+    payload: dict[str, Any] = {
+        "ok": True,
+        "message": generic_msg,
+        "challenge_id": challenge_id,
+        "masked_mobile": emp["mobile_masked"],
+        "expires_in_seconds": settings.otp_ttl_seconds,
+    }
+    if settings.env in {"development", "test"}:
+        payload["dev_otp_code"] = otp_code
+    return payload
+
+
+def confirm_employee_password_reset(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    challenge_id: str,
+    mobile: str,
+    otp_code: str,
+    new_password: str,
+    ip_address: str,
+    request_id: str,
+) -> dict[str, Any]:
+    cleaned_mob = normalize_digits(mobile).strip()
+    cleaned_otp = normalize_digits(otp_code).strip()
+    if len(cleaned_mob) != 11 or not cleaned_mob.startswith("09") or not cleaned_mob.isdigit():
+        raise AuthError("شماره همراه معتبر نیست.", 400, "INVALID_MOBILE")
+    if len(cleaned_otp) != 6 or not cleaned_otp.isdigit():
+        raise AuthError("کد تایید پیامکی باید ۶ رقم باشد.", 400, "INVALID_OTP")
+    if len(new_password) < 8 or len(new_password) > 128:
+        raise AuthError("رمز عبور جدید باید حداقل ۸ کاراکتر باشد.", 400, "WEAK_PASSWORD")
+    if not any(ch.isalpha() for ch in new_password) or not any(ch.isdigit() for ch in new_password):
+        raise AuthError("رمز عبور جدید باید ترکیبی از حروف و عدد باشد.", 400, "WEAK_PASSWORD")
+
+    row = conn.execute(
+        "SELECT * FROM otp_challenges WHERE id = ? AND purpose = 'reset'",
+        (challenge_id,),
+    ).fetchone()
+    if not row or row["consumed"]:
+        raise AuthError("کد بازیابی معتبر نیست یا منقضی شده است.", 401, "INVALID_CHALLENGE")
+
+    try:
+        exp = datetime.fromisoformat(row["expires_at"])
+    except ValueError:
+        raise AuthError("کد بازیابی معتبر نیست.", 401, "INVALID_CHALLENGE")
+    if exp <= _utc_now():
+        conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
+        raise AuthError("مهلت استفاده از کد بازیابی به پایان رسیده است.", 401, "OTP_EXPIRED")
+
+    if row["attempts"] >= settings.otp_max_attempts:
+        conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
+        raise AuthError("تعداد تلاش مجاز به پایان رسید. مجدداً درخواست دهید.", 429, "OTP_MAX_ATTEMPTS")
+
+    mob_idx = blind_index(settings.master_key, cleaned_mob, "mobile")
+    emp = conn.execute("SELECT * FROM employees WHERE id = ? AND archived_at IS NULL", (row["employee_id"],)).fetchone()
+    if not emp or emp["mobile_idx"] != mob_idx:
+        conn.execute("UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?", (challenge_id,))
+        raise AuthError("اطلاعات تایید هویت همخوانی ندارد.", 401, "INVALID_OTP")
+
+    if not verify_hmac_hex(settings.master_key, f"reset:{challenge_id}:{cleaned_otp}", row["otp_digest"]):
+        conn.execute("UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?", (challenge_id,))
+        write_audit(
+            conn, actor_id=emp["id"], actor_name=emp["full_name"], actor_role="employee",
+            action="employee_password_reset_failed", target_type="auth_challenge", target_id=challenge_id,
+            outcome="rejected", level="security", ip_address=ip_address, request_id=request_id,
+        )
+        raise AuthError("کد تایید پیامکی نادرست است.", 401, "INVALID_OTP")
+
+    pw_hash = hash_password(new_password)
+    conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
+    conn.execute(
+        "UPDATE employees SET password_hash = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?",
+        (pw_hash, _utc_now().isoformat(), emp["id"]),
+    )
+    revoked = revoke_all_principal_sessions(conn, "employee", emp["id"])
+    write_audit(
+        conn, actor_id=emp["id"], actor_name=emp["full_name"], actor_role="employee",
+        action="employee_password_reset_completed", target_type="employee", target_id=emp["id"],
+        outcome="success", level="security", ip_address=ip_address, request_id=request_id,
+        metadata={"revoked_sessions": revoked},
+    )
+    return {
+        "ok": True,
+        "message": "رمز عبور شما با موفقیت بازنشانی شد و نشست‌های قبلی لغو گردید.",
+        "revoked_sessions": revoked,
+    }
+
+
 def verify_employee_totp(
     conn: sqlite3.Connection,
     settings: Settings,
@@ -465,7 +605,7 @@ def verify_employee_totp(
     user_agent: str,
     request_id: str,
 ) -> tuple[dict[str, Any], str, str]:
-    row = conn.execute("SELECT * FROM otp_challenges WHERE id = ?", (challenge_id,)).fetchone()
+    row = conn.execute("SELECT * FROM otp_challenges WHERE id = ? AND purpose = 'login'", (challenge_id,)).fetchone()
     if not row or row["consumed"] == 1:
         raise AuthError("نشست تایید منقضی یا مصرف شده است.", 401, "INVALID_CHALLENGE")
 

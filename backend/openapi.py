@@ -30,6 +30,8 @@ def build_openapi_spec() -> dict[str, Any]:
             "/auth/employee/request-otp": {"post": {"tags": ["Auth"], "summary": "Request 6-digit SMS OTP challenge (includes totp_enabled & 60s fallback metadata)"}},
             "/auth/employee/verify-otp": {"post": {"tags": ["Auth"], "summary": "Verify SMS OTP; issues session or returns require_totp=true when Google Authenticator is enabled"}},
             "/auth/employee/verify-totp": {"post": {"tags": ["Auth"], "summary": "Verify Google Authenticator 6-digit code (post-SMS or SMS-less fallback after 60s)"}},
+            "/auth/employee/forgot-password/request": {"post": {"tags": ["Auth"], "summary": "Request mobile SMS OTP for employee password reset (rate-limited, non-enumerating)"}},
+            "/auth/employee/forgot-password/confirm": {"post": {"tags": ["Auth"], "summary": "Verify mobile SMS OTP and set new employee password (revokes prior sessions)"}},
             "/auth/employee/token-login": {"post": {"tags": ["Mobile Auth"], "summary": "Verify OTP and return mobile Bearer token"}},
             "/auth/admin/login": {"post": {"tags": ["Auth"], "summary": "Admin password + encrypted Google Authenticator TOTP MFA login"}},
             "/auth/admin/forgot-password": {"post": {"tags": ["Auth"], "summary": "Request password reset token (non-enumerating)"}},

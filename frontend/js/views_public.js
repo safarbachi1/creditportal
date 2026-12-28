@@ -79,8 +79,13 @@ function renderDailyCard(todayData, compact = false) {
 
 function renderHeroCardStage() {
   return `
-    <div class="hero-stage" aria-hidden="true">
+    <div class="hero-stage" id="heroScenarioStage" data-stage="1">
       <div class="hero-wallet-scene">
+        <div class="hero-scenario-chip" id="heroScenarioChip">
+          <span class="hsc-dot"></span>
+          <span id="heroScenarioText">گام ۱ · انتخاب پذیرنده و سبد خرید</span>
+        </div>
+
         <div class="hero-wallet-back"></div>
         <div class="hero-credit-card">
           <div class="hero-card-sheen"></div>
@@ -92,13 +97,17 @@ function renderHeroCardStage() {
                 <div class="hero-card-sub">سامانه رفاهی رسا</div>
               </div>
             </div>
-            <span class="hero-card-pill">فعال</span>
+            <span class="hero-card-pill" id="heroCardPill">انتخاب پذیرنده</span>
           </div>
           <div class="hero-card-number-wrap">
             <div class="hero-card-number mono">6219 8610 •••• 9104</div>
           </div>
           <div class="hero-card-foot">
-            <span>تارا · دیجی‌پی · نسیبا</span>
+            <span class="hero-prov-pills">
+              <span class="hp-tag hp-tara">تارا</span>
+              <span class="hp-tag hp-dgp">دیجی‌پی</span>
+              <span class="hp-tag hp-nsb">نسیبا</span>
+            </span>
             <span class="mono">۱۴۰۶/۱۲</span>
           </div>
         </div>
@@ -108,12 +117,12 @@ function renderHeroCardStage() {
       </div>
 
       <div class="hero-flow-strip">
-        <div class="hero-flow-rail"><div class="hero-flow-beam"></div></div>
+        <div class="hero-flow-rail"><div class="hero-flow-beam" id="heroFlowBeam"></div></div>
         <div class="hero-flow-steps">
-          <div class="hf-step hf-1"><span class="hf-dot">۱</span><span>انتخاب</span></div>
-          <div class="hf-step hf-2"><span class="hf-dot">۲</span><span>رزرو</span></div>
-          <div class="hf-step hf-3"><span class="hf-dot">۳</span><span>تایید</span></div>
-          <div class="hf-step hf-4"><span class="hf-dot">۴</span><span>تحویل</span></div>
+          <button type="button" class="hf-step hf-1" data-action="hero-set-stage" data-stage="1"><span class="hf-dot">۱</span><span>انتخاب</span></button>
+          <button type="button" class="hf-step hf-2" data-action="hero-set-stage" data-stage="2"><span class="hf-dot">۲</span><span>رزرو</span></button>
+          <button type="button" class="hf-step hf-3" data-action="hero-set-stage" data-stage="3"><span class="hf-dot">۳</span><span>تایید</span></button>
+          <button type="button" class="hf-step hf-4" data-action="hero-set-stage" data-stage="4"><span class="hf-dot">۴</span><span>تحویل</span></button>
         </div>
       </div>
     </div>
@@ -225,18 +234,26 @@ export function renderLanding(state) {
           <h2 class="section-h2">تامین‌کنندگان طرف قرارداد</h2>
           <p class="card-subtitle">خدمات اعتباری قابل دسترس از طریق کارتابل کارکنان</p>
         </div>
-        <div class="grid-3 providers-spotlight-grid">
-          ${providers.map((p, idx) => `
-            <div class="provider-fade-card prov-fade-${(idx % 3) + 1}">
-              <div class="row-between" style="margin-bottom:6px;">
-                <div class="fw-700" style="font-size:14.2px;">${escapeHtml(p.name)}</div>
-                <span class="badge badge-success prov-live-badge"><span class="prov-pulse-dot"></span>فعال</span>
+        <div class="prov-carousel-wrap" id="provCarouselWrap">
+          <button type="button" class="prov-scroll-btn prov-scroll-prev" data-action="prov-scroll" data-dir="right" aria-label="قبلی">
+            ${icon('arrowRight', 'icon-sm')}
+          </button>
+          <div class="prov-carousel-track providers-spotlight-grid" id="provCarouselTrack">
+            ${providers.map((p, idx) => `
+              <div class="provider-fade-card prov-fade-${(idx % 3) + 1}">
+                <div class="row-between" style="margin-bottom:6px;">
+                  <div class="fw-700" style="font-size:14.2px;">${escapeHtml(p.name)}</div>
+                  <span class="badge badge-success prov-live-badge"><span class="prov-pulse-dot"></span>فعال</span>
+                </div>
+                <div class="text-xs text-muted" style="line-height:1.7;">
+                  ${escapeHtml(providerFriendly[p.id] || p.stores_summary || '')}
+                </div>
               </div>
-              <div class="text-xs text-muted" style="line-height:1.7;">
-                ${escapeHtml(providerFriendly[p.id] || p.stores_summary || '')}
-              </div>
-            </div>
-          `).join('')}
+            `).join('')}
+          </div>
+          <button type="button" class="prov-scroll-btn prov-scroll-next" data-action="prov-scroll" data-dir="left" aria-label="بعدی">
+            ${icon('arrowLeft', 'icon-sm')}
+          </button>
         </div>
       </div>
     </section>

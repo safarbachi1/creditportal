@@ -260,6 +260,12 @@ function render() {
     else if (state.portal === 'sandbox') root.innerHTML = renderSandbox(state);
   }
   renderWidgets();
+  if (state.portal === 'landing') {
+    requestAnimationFrame(() => {
+      syncProviderCarouselOverflow();
+      applyHeroScenarioStage(heroStageIdx);
+    });
+  }
   if (state.portal === 'admin' && state.adminTab === 'dashboard') {
     renderAdminCharts(state.adminDashboard, { skipAnim: Boolean(state.adminChartsAnimated) });
     state.adminChartsAnimated = true;
@@ -717,7 +723,13 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'toggle-theme') {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       applyTheme(state.theme);
-      if (state.portal === 'admin' && state.adminTab === 'dashboard') {
+      if (state.portal === 'landing') {
+    requestAnimationFrame(() => {
+      syncProviderCarouselOverflow();
+      applyHeroScenarioStage(heroStageIdx);
+    });
+  }
+  if (state.portal === 'admin' && state.adminTab === 'dashboard') {
         renderAdminCharts(state.adminDashboard, { skipAnim: true });
       }
     } else if (a === 'toggle-admin-group') {
@@ -728,6 +740,17 @@ document.addEventListener('click', async (ev) => {
       toggleMobileSidebarDom(!state.sidebarOpen);
     }
     else if (a === 'scroll-top') window.scrollTo({ top: 0, behavior: 'smooth' });
+    else if (a === 'hero-set-stage') {
+      const s = Number(btn.dataset.stage || 1);
+      heroStageIdx = Math.max(1, Math.min(4, s));
+      applyHeroScenarioStage(heroStageIdx);
+    } else if (a === 'prov-scroll') {
+      const track = document.getElementById('provCarouselTrack');
+      if (track) {
+        const delta = Math.max(260, Math.round(track.clientWidth * 0.72));
+        track.scrollBy({ left: btn.dataset.dir === 'right' ? delta : -delta, behavior: 'smooth' });
+      }
+    }
     else if (a === 'nav') await navigate(btn.dataset.portal);
     else if (a === 'nav-admin-role') {
       state.adminLogin = { ...state.adminLogin, role: btn.dataset.role, email: '', password: '', totp: '' };
@@ -1718,6 +1741,9 @@ window.addEventListener('resize', () => {
   if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
     scalePreviewSheets();
   }
+  if (state.portal === 'landing') {
+    syncProviderCarouselOverflow();
+  }
 });
 
 let rpInputTimer = null;
@@ -2030,6 +2056,57 @@ function startSessionTicker() {
   }, 1000);
 }
 
+const HERO_STAGES = {
+  1: { chip: 'گام ۱ · انتخاب پذیرنده و سبد خرید', pill: 'انتخاب پذیرنده', pct: '0%' },
+  2: { chip: 'گام ۲ · رزرو اعتبار (۴,۵۰۰,۰۰۰ تومان)', pill: 'رزرو موقت', pct: '33.33%' },
+  3: { chip: 'گام ۳ · تایید خرید و ثبت دفتر مرکزی', pill: 'تاییدشده', pct: '66.66%' },
+  4: { chip: 'گام ۴ · تحویل کالا و صدور فاکتور', pill: 'تحویل‌شده', pct: '100%' },
+};
+let heroStageIdx = 1;
+let heroStagePaused = false;
+
+function applyHeroScenarioStage(idx) {
+  const stage = document.getElementById('heroScenarioStage');
+  if (!stage) return;
+  const meta = HERO_STAGES[idx] || HERO_STAGES[1];
+  stage.dataset.stage = String(idx);
+  const chipTxt = document.getElementById('heroScenarioText');
+  if (chipTxt) chipTxt.textContent = meta.chip;
+  const pill = document.getElementById('heroCardPill');
+  if (pill) pill.textContent = meta.pill;
+  const beam = document.getElementById('heroFlowBeam');
+  if (beam) beam.style.transform = `scaleX(${parseFloat(meta.pct) / 100})`;
+  stage.querySelectorAll('.hf-step').forEach((el) => {
+    const s = Number(el.dataset.stage || 0);
+    el.classList.toggle('is-active', s === idx);
+    el.classList.toggle('is-done', s < idx);
+    const dot = el.querySelector('.hf-dot');
+    if (dot) dot.textContent = s < idx ? '✓' : toFa(s);
+  });
+}
+
+function startHeroScenarioLoop() {
+  document.addEventListener('pointerover', (e) => {
+    if (e.target.closest && e.target.closest('#heroScenarioStage')) heroStagePaused = true;
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (e.target.closest && e.target.closest('#heroScenarioStage')) heroStagePaused = false;
+  });
+  setInterval(() => {
+    if (state.portal !== 'landing' || heroStagePaused || document.hidden) return;
+    if (!document.getElementById('heroScenarioStage')) return;
+    heroStageIdx = heroStageIdx >= 4 ? 1 : heroStageIdx + 1;
+    applyHeroScenarioStage(heroStageIdx);
+  }, 2400);
+}
+
+function syncProviderCarouselOverflow() {
+  const wrap = document.getElementById('provCarouselWrap');
+  const track = document.getElementById('provCarouselTrack');
+  if (!wrap || !track) return;
+  wrap.classList.toggle('has-overflow', track.scrollWidth > track.clientWidth + 4);
+}
+
 function startLiveClock() {
   setInterval(() => {
     const el = document.getElementById('liveTehranClock');
@@ -2052,6 +2129,7 @@ async function boot() {
   if (brandIcon) brandIcon.innerHTML = icon('shield');
   startLiveClock();
   startSessionTicker();
+  startHeroScenarioLoop();
   render();
   await loadPublicData();
   try {

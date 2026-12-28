@@ -2118,7 +2118,7 @@ def make_handler(app: RasaApplication):
                 return
 
             if method == "GET" and path == "/api/v1/admin/ui-settings":
-                require_permission(principal, "sessions:read")
+                require_any_permission(principal, "ui:manage", "sessions:read")
                 ui_rows = {
                     r["key"]: r["value"]
                     for r in conn.execute("SELECT key, value FROM ui_settings WHERE key IN ('login_animation_model', 'ui_design_mode')").fetchall()

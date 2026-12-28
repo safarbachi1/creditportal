@@ -14,7 +14,7 @@ import {
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
-const MOD_VER = '33';
+const MOD_VER = '34';
 const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
 const lazyPending = {};
 const LAZY_IMPORTERS = {
@@ -571,6 +571,18 @@ async function loadAdminTab(tab) {
       state.calendarData = await apiRequest('GET', '/api/v1/admin/calendar');
     } else if (chosen === 'rbac_admin') {
       state.rbacData = await apiRequest('GET', '/api/v1/admin/roles');
+    } else if (chosen === 'display_settings') {
+      const us = await apiRequest('GET', '/api/v1/admin/ui-settings');
+      if (state.publicData) {
+        state.publicData.login_animation_model = us.login_animation_model || 'glass';
+        state.publicData.ui_design_mode = us.ui_design_mode === 'modern' ? 'modern' : 'classic';
+      } else {
+        state.publicData = {
+          login_animation_model: us.login_animation_model || 'glass',
+          ui_design_mode: us.ui_design_mode === 'modern' ? 'modern' : 'classic',
+        };
+      }
+      applyDesignMode(state.publicData.ui_design_mode);
     } else if (chosen === 'sessions_admin') {
       const [ss, sp, us] = await Promise.all([
         apiRequest('GET', '/api/v1/admin/sessions'),

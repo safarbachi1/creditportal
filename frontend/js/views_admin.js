@@ -43,6 +43,7 @@ const ADMIN_TABS = [
   { id: 'calendar_admin', label: 'تقویم، مناسبت‌ها و احادیث', icon: 'calendar', perm: 'calendar:manage' },
   { id: 'rbac_admin', label: 'نقش‌ها و کاربران', icon: 'key', perm: 'roles:manage' },
   { id: 'sessions_admin', label: 'مدیریت نشست‌ها', icon: 'monitor', perm: 'sessions:read' },
+  { id: 'display_settings', label: 'تنظیمات نمایش', icon: 'sliders', perm: 'ui:manage' },
   { id: 'audit', label: 'ممیزی و امنیت', icon: 'shield', perm: 'audit:read' },
 ];
 
@@ -82,6 +83,12 @@ const ADMIN_MENU_GROUPS = [
     label: 'اطلاع‌رسانی و تقویم',
     icon: 'sms',
     items: ['sms_notifications', 'email_marketing', 'calendar_admin'],
+  },
+  {
+    id: 'grp_display',
+    label: 'تنظیمات نمایش',
+    icon: 'sliders',
+    items: ['display_settings'],
   },
   {
     id: 'grp_security',
@@ -184,6 +191,7 @@ export function renderAdminPortal(state) {
   else if (activeTab === 'calendar_admin') body = renderCalendarAdmin(state);
   else if (activeTab === 'rbac_admin') body = renderRbacAdmin(state);
   else if (activeTab === 'sessions_admin') body = renderSessionsAdmin(state, perms);
+  else if (activeTab === 'display_settings') body = renderDisplaySettings(state);
   else if (activeTab === 'audit') body = renderAudit(state, perms);
 
   return `
@@ -199,7 +207,7 @@ export function renderAdminPortal(state) {
             </div>
             <button type="button" class="btn btn-sm btn-outline mobile-menu-btn" data-action="toggle-sidebar">${icon('x', 'icon-sm')}</button>
           </div>
-          <nav class="sb-nav" style="margin-top:12px;">
+          <nav class="sb-nav" style="margin-top:8px;">
             ${navHtml}
           </nav>
         </div>
@@ -794,6 +802,105 @@ function renderFinancialAppendix(state, perms) {
   `;
 }
 
+function renderDisplaySettings(state) {
+  const loginAnim = state.publicData?.login_animation_model === 'flip' ? 'flip' : 'glass';
+  const uiDesignMode = state.publicData?.ui_design_mode === 'modern' ? 'modern' : 'classic';
+  const isDark = state.theme === 'dark';
+
+  return `
+    <div class="stack">
+      <div class="card card-pad">
+        <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">قالب و طرح ظاهری کل سامانه</h3>
+            <p class="card-subtitle">انتخاب طرح یکپارچه برای صفحه اصلی، صفحات ورود، پنل کارکنان، پنل مدیران و درگاه وب‌سرویس</p>
+          </div>
+          <span class="badge ${uiDesignMode === 'modern' ? 'badge-success' : 'badge-primary'}">طرح فعال: ${uiDesignMode === 'modern' ? 'طرح مدرن (تعاملی)' : 'طرح کلاسیک (رسمی)'}</span>
+        </div>
+        <div class="anim-picker-grid">
+          <div class="anim-picker-card ${uiDesignMode === 'classic' ? 'is-active' : ''}">
+            <div class="row-between">
+              <div class="fw-700 text-sm">طرح کلاسیک</div>
+              ${uiDesignMode === 'classic' ? badge('فعال', 'badge-success') : ''}
+            </div>
+            <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.65;">
+              نمای قبلی، ساده و رسمی در صفحه اصلی و تمامی داشبوردهای مدیریتی و کارکنان با تمرکز بر خوانایی و سبکی.
+            </div>
+            <div class="row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm ${uiDesignMode === 'classic' ? 'btn-success' : 'btn-primary'}" data-action="save-ui-design" data-design="classic">${uiDesignMode === 'classic' ? 'انتخاب‌شده' : 'فعال‌سازی طرح کلاسیک'}</button>
+            </div>
+          </div>
+
+          <div class="anim-picker-card ${uiDesignMode === 'modern' ? 'is-active' : ''}">
+            <div class="row-between">
+              <div class="fw-700 text-sm">طرح مدرن (تعاملی و بنتو)</div>
+              ${uiDesignMode === 'modern' ? badge('فعال', 'badge-success') : ''}
+            </div>
+            <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.65;">
+              طرح جدید یکپارچه در کل سامانه شامل کارت اعتباری سه‌بعدی، شبیه‌ساز اقساط، فیلتر پذیرندگان، جستجوی سوالات متداول و کارت‌های بنتو در داشبوردها.
+            </div>
+            <div class="row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm ${uiDesignMode === 'modern' ? 'btn-success' : 'btn-primary'}" data-action="save-ui-design" data-design="modern">${uiDesignMode === 'modern' ? 'انتخاب‌شده' : 'فعال‌سازی طرح مدرن'}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pad">
+        <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">مدل انیمیشن ورود و نمایش کارت</h3>
+            <p class="card-subtitle">انتخاب نمایش گرافیکی پس از تایید هویت در ورود کارکنان و مدیران</p>
+          </div>
+          <span class="badge badge-primary">مدل فعال: ${loginAnim === 'flip' ? 'مدل ۲ (چرخش سه‌بعدی)' : 'مدل ۱ (شیشه‌ای روشن)'}</span>
+        </div>
+        <div class="anim-picker-grid">
+          <div class="anim-picker-card ${loginAnim === 'glass' ? 'is-active' : ''}">
+            <div class="row-between">
+              <div class="fw-700 text-sm">مدل ۱ — شیشه‌ای روشن مینیمال</div>
+              ${loginAnim === 'glass' ? badge('فعال', 'badge-success') : ''}
+            </div>
+            <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.65;">
+              سبک Apple Card: کپسول تایید هویت بالای کارت، کارت شیشه‌ای شفاف با عبور لطیف نور، نمایش شماره ۱۶ رقمی و محو شدن نرم روی داشبورد.
+            </div>
+            <div class="row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm ${loginAnim === 'glass' ? 'btn-success' : 'btn-primary'}" data-action="save-login-anim" data-model="glass">${loginAnim === 'glass' ? 'انتخاب‌شده' : 'فعال‌سازی مدل ۱'}</button>
+              <button type="button" class="btn btn-sm btn-outline" data-action="preview-login-anim" data-model="glass">${icon('play', 'icon-sm')} پیش‌نمایش زنده</button>
+            </div>
+          </div>
+
+          <div class="anim-picker-card ${loginAnim === 'flip' ? 'is-active' : ''}">
+            <div class="row-between">
+              <div class="fw-700 text-sm">مدل ۲ — چرخش سه‌بعدی ساتن</div>
+              ${loginAnim === 'flip' ? badge('فعال', 'badge-success') : ''}
+            </div>
+            <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.65;">
+              سبک BluBank / Revolut: ترسیم تیک سبز روی پشت کارت، چرخش سه‌بعدی به روی کارت شفاف و ظاهر شدن دسته‌ای ۴×۴ شماره کارت و نام کاربر.
+            </div>
+            <div class="row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm ${loginAnim === 'flip' ? 'btn-success' : 'btn-primary'}" data-action="save-login-anim" data-model="flip">${loginAnim === 'flip' ? 'انتخاب‌شده' : 'فعال‌سازی مدل ۲'}</button>
+              <button type="button" class="btn btn-sm btn-outline" data-action="preview-login-anim" data-model="flip">${icon('play', 'icon-sm')} پیش‌نمایش زنده</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pad">
+        <div class="row-between" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 class="card-title">پوسته روشنایی (لایت / دارک)</h3>
+            <p class="card-subtitle">تغییر سریع حالت روشن یا تیره برای بررسی خوانایی هر دو طرح کلاسیک و مدرن</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-action="toggle-theme">
+            ${icon(isDark ? 'sun' : 'moon', 'icon-sm')}
+            ${isDark ? 'تغییر به حالت روشن' : 'تغییر به حالت تیره'}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderSessionsAdmin(state, perms) {
   const all = state.adminSessions || [];
   const policies = state.adminSessionPolicies || [];
@@ -808,8 +915,6 @@ function renderSessionsAdmin(state, perms) {
   const empPolicyMin = policies.find((p) => p.role === 'employee')?.timeout_minutes ?? 10;
   const l2PolicyMin = policies.find((p) => p.group === 'level2_admins')?.timeout_minutes ?? 10;
   const saPolicyMin = policies.find((p) => p.role === 'superadmin')?.timeout_minutes ?? 10;
-  const loginAnim = state.publicData?.login_animation_model === 'flip' ? 'flip' : 'glass';
-  const uiDesignMode = state.publicData?.ui_design_mode === 'modern' ? 'modern' : 'classic';
 
   return `
     <div class="stack">
@@ -832,84 +937,6 @@ function renderSessionsAdmin(state, perms) {
           <div class="kpi-value text-primary tnum">${toFa(state.sessionTimeoutMin || 10)} دقیقه</div>
         </div>
       </div>
-
-      ${canUiManage ? `
-        <div class="card card-pad">
-          <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <div>
-              <h3 class="card-title">تنظیمات نمایش و قالب کل سامانه</h3>
-              <p class="card-subtitle">انتخاب طرح ظاهری یکپارچه برای صفحه اصلی، ورود، پنل کارکنان، پنل مدیران و درگاه وب‌سرویس</p>
-            </div>
-            <span class="badge ${uiDesignMode === 'modern' ? 'badge-success' : 'badge-primary'}">طرح فعال: ${uiDesignMode === 'modern' ? 'طرح مدرن (تعاملی)' : 'طرح کلاسیک (رسمی)'}</span>
-          </div>
-          <div class="anim-picker-grid">
-            <div class="anim-picker-card ${uiDesignMode === 'classic' ? 'is-active' : ''}">
-              <div class="row-between">
-                <div class="fw-700 text-sm">طرح کلاسیک</div>
-                ${uiDesignMode === 'classic' ? badge('فعال', 'badge-success') : ''}
-              </div>
-              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
-                نمای قبلی، ساده و رسمی در صفحه اصلی و تمامی داشبوردهای مدیریتی و کارکنان با تمرکز بر خوانایی و سبکی.
-              </div>
-              <div class="row" style="gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm ${uiDesignMode === 'classic' ? 'btn-success' : 'btn-primary'}" data-action="save-ui-design" data-design="classic">${uiDesignMode === 'classic' ? 'انتخاب‌شده' : 'فعال‌سازی طرح کلاسیک'}</button>
-              </div>
-            </div>
-
-            <div class="anim-picker-card ${uiDesignMode === 'modern' ? 'is-active' : ''}">
-              <div class="row-between">
-                <div class="fw-700 text-sm">طرح مدرن (تعاملی و بنتو)</div>
-                ${uiDesignMode === 'modern' ? badge('فعال', 'badge-success') : ''}
-              </div>
-              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
-                طرح جدید و یکپارچه برای کل سامانه شامل کارت اعتباری سه‌بعدی، شبیه‌ساز اقساط، فیلتر پذیرندگان، جستجوی سوالات متداول و کارت‌های مدرن بنتو در تمام داشبوردها.
-              </div>
-              <div class="row" style="gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm ${uiDesignMode === 'modern' ? 'btn-success' : 'btn-primary'}" data-action="save-ui-design" data-design="modern">${uiDesignMode === 'modern' ? 'انتخاب‌شده' : 'فعال‌سازی طرح مدرن'}</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card card-pad">
-          <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <div>
-              <h3 class="card-title">مدل انیمیشن ورود و نمایش کارت</h3>
-              <p class="card-subtitle">انتخاب نمایش گرافیکی پس از تایید هویت در ورود کارکنان و مدیران</p>
-            </div>
-            <span class="badge badge-primary">مدل فعال: ${loginAnim === 'flip' ? 'مدل ۲ (چرخش سه‌بعدی)' : 'مدل ۱ (شیشه‌ای روشن)'}</span>
-          </div>
-          <div class="anim-picker-grid">
-            <div class="anim-picker-card ${loginAnim === 'glass' ? 'is-active' : ''}">
-              <div class="row-between">
-                <div class="fw-700 text-sm">مدل ۱ — شیشه‌ای روشن مینیمال</div>
-                ${loginAnim === 'glass' ? badge('فعال', 'badge-success') : ''}
-              </div>
-              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
-                سبک Apple Card: کپسول تایید هویت بالای کارت، کارت شیشه‌ای شفاف با عبور لطیف نور، نمایش شماره ۱۶ رقمی و محو شدن نرم روی داشبورد.
-              </div>
-              <div class="row" style="gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm ${loginAnim === 'glass' ? 'btn-success' : 'btn-primary'}" data-action="save-login-anim" data-model="glass">${loginAnim === 'glass' ? 'انتخاب‌شده' : 'فعال‌سازی مدل ۱'}</button>
-                <button type="button" class="btn btn-sm btn-outline" data-action="preview-login-anim" data-model="glass">${icon('play', 'icon-sm')} پیش‌نمایش زنده</button>
-              </div>
-            </div>
-
-            <div class="anim-picker-card ${loginAnim === 'flip' ? 'is-active' : ''}">
-              <div class="row-between">
-                <div class="fw-700 text-sm">مدل ۲ — چرخش سه‌بعدی ساتن</div>
-                ${loginAnim === 'flip' ? badge('فعال', 'badge-success') : ''}
-              </div>
-              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
-                سبک BluBank / Revolut: ترسیم تیک سبز روی پشت کارت ← چرخش سه‌بعدی به روی کارت شفاف و ظاهر شدن دسته‌ای ۴×۴ شماره کارت و نام کاربر.
-              </div>
-              <div class="row" style="gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm ${loginAnim === 'flip' ? 'btn-success' : 'btn-primary'}" data-action="save-login-anim" data-model="flip">${loginAnim === 'flip' ? 'انتخاب‌شده' : 'فعال‌سازی مدل ۲'}</button>
-                <button type="button" class="btn btn-sm btn-outline" data-action="preview-login-anim" data-model="flip">${icon('play', 'icon-sm')} پیش‌نمایش زنده</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ` : ''}
 
       ${canPolicy ? `
         <div class="card card-pad">

@@ -3274,6 +3274,75 @@ html[data-theme="dark"] .lp-grad {
   display: inline-flex; align-items: center; gap: 7px;
   background: var(--surface-alt); border: 1px solid var(--border);
   padding: 6px 12px; border-radius: 12px; font-size: 12.5px; font-weight: 800;
+  white-space: nowrap; flex-shrink: 0;
+}
+.lp-daily-date-meta { min-width: 0; }
+.lp-hadith-btn { flex-shrink: 0; white-space: nowrap; }
+
+/* Stacked compact variant for narrow login cards & mobile */
+.lp-daily-bento.is-stacked {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 0;
+  padding: 12px 13px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 15px;
+}
+.lp-daily-stack-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lp-daily-bento.is-stacked .lp-daily-date-block {
+  border-left: none;
+  padding-left: 0;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.lp-daily-bento.is-stacked .lp-daily-day-num {
+  width: 36px; height: 36px; font-size: 15.5px; border-radius: 11px; flex-shrink: 0;
+}
+.lp-daily-bento.is-stacked .lp-daily-j-title { font-size: 12.2px; }
+.lp-daily-bento.is-stacked .lp-daily-j-sub { font-size: 10.2px; }
+.lp-daily-bento.is-stacked .lp-clock-chip {
+  padding: 4px 10px; font-size: 11.4px; border-radius: 10px;
+}
+.lp-daily-stack-ev {
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.lp-daily-bento.is-stacked .lp-event-pill {
+  white-space: normal;
+  line-height: 1.5;
+  font-size: 10.8px;
+  border-radius: 10px;
+  padding: 4px 10px;
+  max-width: 100%;
+}
+.lp-daily-stack-hadith {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.lp-daily-bento.is-stacked .lp-hadith-ticker {
+  min-width: 0;
+  font-size: 11.2px;
+  line-height: 1.6;
+  flex: 1 1 180px;
+}
+.lp-daily-bento.is-stacked .lp-hadith-btn {
+  padding: 4px 10px;
+  min-height: 28px;
+  font-size: 10.8px;
 }
 
 /* Sections */

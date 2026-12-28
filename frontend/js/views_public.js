@@ -31,7 +31,7 @@ function getLiveClockLabel(fallbackHms = '') {
   }
 }
 
-function renderDailyCard(todayData) {
+function renderDailyCard(todayData, stacked = false) {
   const t = todayData?.today;
   const todayEvents = todayData?.today_events || [];
   const ev = todayData?.nearest_event;
@@ -42,11 +42,48 @@ function renderDailyCard(todayData) {
   const clockLabel = getLiveClockLabel(t.time_hms);
   const dayNum = toFa(String(t.jalali_day || '').padStart(2, '0'));
 
+  if (stacked) {
+    return `
+      <div class="lp-daily-bento is-stacked">
+        <div class="lp-daily-stack-top">
+          <div class="lp-daily-date-block">
+            <div class="lp-daily-day-num tnum">${escapeHtml(dayNum || '—')}</div>
+            <div class="lp-daily-date-meta">
+              <div class="lp-daily-j-title" id="liveJalaliLabel">${escapeHtml(toFa(t.jalali_label))}</div>
+              <div class="lp-daily-j-sub">${escapeHtml(toFa(t.gregorian_label))}${hijriLabel ? ` · ${escapeHtml(hijriLabel)}` : ''}</div>
+            </div>
+          </div>
+          <div class="lp-clock-chip">
+            <span class="lp-kicker-dot"></span>
+            <span class="id-ltr" id="liveTehranClock">${escapeHtml(clockLabel)}</span>
+          </div>
+        </div>
+        ${(todayEvents.length || ev) ? `
+          <div class="lp-daily-stack-ev">
+            ${todayEvents.length ? todayEvents.map((te) => `
+              <span class="lp-event-pill">${escapeHtml(te.title)}${te.is_holiday ? ' · تعطیل' : ''}</span>
+            `).join('') : `
+              <span class="lp-event-pill tnum">مناسبت نزدیک: ${escapeHtml(ev.title)} · ${ev.days_until === 0 ? 'امروز' : `${toFa(ev.days_until)} روز دیگر`}</span>
+            `}
+          </div>
+        ` : ''}
+        ${h ? `
+          <div class="lp-daily-stack-hadith">
+            <div class="lp-hadith-ticker" id="lpHadithBox">
+              «${escapeHtml(h.text)}» <span class="lp-hadith-src">— ${escapeHtml(h.source)}</span>
+            </div>
+            ${hadithsCount > 1 ? `<button type="button" class="btn btn-outline btn-sm lp-hadith-btn" data-action="lp-next-hadith">حدیث بعدی</button>` : ''}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
   return `
     <div class="lp-daily-bento">
       <div class="lp-daily-date-block">
         <div class="lp-daily-day-num tnum">${escapeHtml(dayNum || '—')}</div>
-        <div>
+        <div class="lp-daily-date-meta">
           <div class="lp-daily-j-title" id="liveJalaliLabel">${escapeHtml(toFa(t.jalali_label))}</div>
           <div class="lp-daily-j-sub">${escapeHtml(toFa(t.gregorian_label))}${hijriLabel ? ` · ${escapeHtml(hijriLabel)}` : ''}</div>
         </div>
@@ -62,7 +99,7 @@ function renderDailyCard(todayData) {
             «${escapeHtml(h.text)}» <span class="lp-hadith-src">— ${escapeHtml(h.source)}</span>
           </div>
         ` : ''}
-        ${hadithsCount > 1 ? `<button type="button" class="btn btn-outline btn-sm" data-action="lp-next-hadith">حدیث بعدی</button>` : ''}
+        ${hadithsCount > 1 ? `<button type="button" class="btn btn-outline btn-sm lp-hadith-btn" data-action="lp-next-hadith">حدیث بعدی</button>` : ''}
       </div>
       <div class="lp-clock-chip">
         <span class="lp-kicker-dot"></span>
@@ -818,7 +855,7 @@ export function renderEmployeeLogin(state) {
             </form>
           `}
 
-          <div style="margin-top:16px;">${renderDailyCard(state.todayData)}</div>
+          <div style="margin-top:16px;">${renderDailyCard(state.todayData, true)}</div>
           <div style="text-align:center;margin-top:14px;">
             <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="landing">بازگشت به صفحه اصلی</button>
           </div>
@@ -907,7 +944,7 @@ export function renderAdminLogin(state) {
             </form>
           `}
 
-          <div style="margin-top:16px;">${renderDailyCard(state.todayData)}</div>
+          <div style="margin-top:16px;">${renderDailyCard(state.todayData, true)}</div>
         </div>
       </div>
     </div>

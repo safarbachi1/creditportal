@@ -52,6 +52,14 @@ export function renderFloatingWidgets(state) {
   const offset = circ - (pct / 100) * circ;
 
   return `
+    ${inWs ? `
+      <!-- Sticky Floating Mobile Menu Button (stays pinned while scrolling on phones/tablets) -->
+      <button type="button" id="mobileFloatingMenuBtn" class="mobile-float-menu-btn" data-action="toggle-sidebar" aria-label="باز کردن منوی سامانه" title="منو">
+        ${icon('menu', 'icon-sm')}
+        <span>منو</span>
+      </button>
+    ` : ''}
+
     <!-- Vertical Pill Dock (Right edge on public pages, dedicated right gutter inside dashboards) -->
     <div class="fab-stack fab-right ${wsCls}" aria-label="ابزارهای پشتیبانی و پیمایش">
       <div class="fab-dock">

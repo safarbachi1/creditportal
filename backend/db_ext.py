@@ -313,6 +313,20 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
         "INSERT OR IGNORE INTO ui_settings (key, value, updated_at) VALUES ('login_animation_model', 'glass', ?)",
         (now_sp,),
     )
+
+    # Keep seeded system roles synced with any newly added permission keys.
+    for role_id, default_perms in ROLE_PERMISSIONS.items():
+        if role_id == "employee":
+            continue
+        row = conn.execute("SELECT permissions_json, is_system FROM roles WHERE id = ?", (role_id,)).fetchone()
+        if row and row["is_system"] == 1:
+            current_perms = set(json.loads(row["permissions_json"]))
+            merged = sorted(current_perms | set(default_perms))
+            if len(merged) != len(current_perms):
+                conn.execute(
+                    "UPDATE roles SET permissions_json = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(merged), now_sp, role_id),
+                )
     conn.commit()
 
     if master_key:

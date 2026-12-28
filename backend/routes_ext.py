@@ -16,7 +16,7 @@ from typing import Any, Callable
 from .adapters.email_sender import render_email_template, send_email
 from .adapters.sms_gateways import send_sms
 from .audit import write_audit
-from .auth import AuthError, Principal, require_permission, revoke_all_principal_sessions, verify_employee_otp
+from .auth import AuthError, Principal, require_any_permission, require_permission, revoke_all_principal_sessions, verify_employee_otp
 from .config import PERMISSION_CATALOG, Settings
 from .db import atomic
 from .jalali import JALALI_MONTHS, find_nearest_event, tehran_today_info
@@ -671,7 +671,7 @@ def handle_extended_route(
     # ADMIN: ORGANIZATIONAL CHART (Dynamic Tree + Site-Wide Department Sync)
     # =========================================================================
     if method == "GET" and path == "/api/v1/admin/org-chart":
-        require_permission(principal, "employees:read")
+        require_any_permission(principal, "org_chart:read", "employees:read")
         rows = [
             dict(r)
             for r in conn.execute(
@@ -754,7 +754,7 @@ def handle_extended_route(
         return True
 
     if method == "POST" and path == "/api/v1/admin/org-units":
-        require_permission(principal, "employees:edit")
+        require_any_permission(principal, "org_chart:manage", "employees:edit")
         body, _ = read_json()
         reject_unknown_keys(body, frozenset({"code", "name", "unit_type", "parent_id", "manager_name", "description", "sort_order"}))
         name = require_str(body, "name", 2, 80)
@@ -791,7 +791,7 @@ def handle_extended_route(
 
     m_ou = re.fullmatch(r"/api/v1/admin/org-units/([A-Za-z0-9\-]+)", path)
     if m_ou and method == "PUT":
-        require_permission(principal, "employees:edit")
+        require_any_permission(principal, "org_chart:manage", "employees:edit")
         uid = m_ou.group(1)
         body, _ = read_json()
         reject_unknown_keys(body, frozenset({"code", "name", "unit_type", "parent_id", "manager_name", "description", "sort_order"}))
@@ -847,7 +847,7 @@ def handle_extended_route(
         return True
 
     if m_ou and method == "DELETE":
-        require_permission(principal, "employees:edit")
+        require_any_permission(principal, "org_chart:manage", "employees:edit")
         uid = m_ou.group(1)
         with atomic(conn):
             cur = conn.execute("SELECT * FROM org_units WHERE id = ? AND is_active = 1", (uid,)).fetchone()
@@ -872,14 +872,14 @@ def handle_extended_route(
     # ADMIN: CALENDAR EVENTS & HADITH BANK CRUD
     # =========================================================================
     if method == "GET" and path == "/api/v1/admin/calendar":
-        require_permission(principal, "support:manage")
+        require_any_permission(principal, "calendar:manage", "support:manage")
         events = [dict(r) for r in conn.execute("SELECT * FROM calendar_events ORDER BY jalali_month, jalali_day").fetchall()]
         hadiths = [dict(r) for r in conn.execute("SELECT * FROM hadiths ORDER BY id DESC").fetchall()]
         send_json(200, {"events": events, "hadiths": hadiths})
         return True
 
     if method == "POST" and path == "/api/v1/admin/calendar/events":
-        require_permission(principal, "support:manage")
+        require_any_permission(principal, "calendar:manage", "support:manage")
         body, _ = read_json()
         jm = require_positive_int(body, "jalali_month", 1, 12)
         jd = require_positive_int(body, "jalali_day", 1, 31)
@@ -896,13 +896,13 @@ def handle_extended_route(
 
     m_cev = re.fullmatch(r"/api/v1/admin/calendar/events/(\d+)", path)
     if m_cev and method == "DELETE":
-        require_permission(principal, "support:manage")
+        require_any_permission(principal, "calendar:manage", "support:manage")
         conn.execute("DELETE FROM calendar_events WHERE id = ?", (int(m_cev.group(1)),))
         send_json(200, {"deleted": True})
         return True
 
     if method == "POST" and path == "/api/v1/admin/calendar/hadiths":
-        require_permission(principal, "support:manage")
+        require_any_permission(principal, "calendar:manage", "support:manage")
         body, _ = read_json()
         txt = require_str(body, "text", 4, 400)
         src = require_str(body, "source", 2, 100)
@@ -912,7 +912,7 @@ def handle_extended_route(
 
     m_had = re.fullmatch(r"/api/v1/admin/calendar/hadiths/(\d+)", path)
     if m_had and method == "DELETE":
-        require_permission(principal, "support:manage")
+        require_any_permission(principal, "calendar:manage", "support:manage")
         conn.execute("DELETE FROM hadiths WHERE id = ?", (int(m_had.group(1)),))
         send_json(200, {"deleted": True})
         return True
@@ -1144,7 +1144,7 @@ def handle_extended_route(
 
     m_emp_totp = re.fullmatch(r"/api/v1/admin/employees/([A-Za-z0-9\-]+)/totp", path)
     if m_emp_totp and method == "GET":
-        require_permission(principal, "employees:edit")
+        require_any_permission(principal, "totp:manage", "employees:edit")
         emp_id = m_emp_totp.group(1)
         emp = conn.execute("SELECT id, full_name, rasa_id, totp_enabled, totp_secret_enc, totp_updated_at FROM employees WHERE id = ?", (emp_id,)).fetchone()
         if not emp:
@@ -1160,7 +1160,7 @@ def handle_extended_route(
         return True
 
     if m_emp_totp and method == "POST":
-        require_permission(principal, "employees:edit")
+        require_any_permission(principal, "totp:manage", "employees:edit")
         emp_id = m_emp_totp.group(1)
         body, _ = read_json()
         reject_unknown_keys(body, frozenset({"action"}))
@@ -2049,7 +2049,7 @@ def handle_extended_route(
 
     m_au_totp = re.fullmatch(r"/api/v1/admin/users/([A-Za-z0-9\-]+)/totp", path)
     if m_au_totp and method == "POST":
-        require_permission(principal, "roles:manage")
+        require_any_permission(principal, "totp:manage", "roles:manage")
         uid = m_au_totp.group(1)
         body, _ = read_json()
         reject_unknown_keys(body, frozenset({"action"}))

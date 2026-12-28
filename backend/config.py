@@ -99,6 +99,8 @@ def load_settings(db_path_override: str | Path | None = None) -> Settings:
 PERMISSION_CATALOG: list[dict[str, str]] = [
     {"key": "dashboard:read", "group": "داشبورد", "label": "مشاهده داشبورد و شاخص‌ها"},
     {"key": "employees:read", "group": "کارکنان", "label": "مشاهده فهرست کارکنان"},
+    {"key": "org_chart:read", "group": "چارت سازمانی", "label": "مشاهده چارت سازمانی و تعداد پرسنل"},
+    {"key": "org_chart:manage", "group": "چارت سازمانی", "label": "افزودن، ویرایش و حذف واحدهای سازمانی"},
     {"key": "employees:create", "group": "کارکنان", "label": "ثبت کارمند جدید"},
     {"key": "employees:edit", "group": "کارکنان", "label": "ویرایش مشخصات و سقف کارمند"},
     {"key": "employees:delete", "group": "کارکنان", "label": "حذف/بایگانی کارمند بدون بدهی"},
@@ -125,12 +127,16 @@ PERMISSION_CATALOG: list[dict[str, str]] = [
     {"key": "sms:manage", "group": "اعلان و پیامک", "label": "تنظیمات کاوه‌نگار/ملی‌پیامک، الگوها و یادآورها"},
     {"key": "email:manage", "group": "ایمیل", "label": "تنظیمات SMTP، قالب‌ها و کمپین‌های ایمیل"},
     {"key": "support:manage", "group": "پشتیبانی", "label": "مدیریت تیکت‌ها، پایگاه دانش و تنظیمات پاسخگو"},
+    {"key": "calendar:manage", "group": "تقویم و محتوا", "label": "مدیریت تقویم شمسی، مناسبت‌ها و بانک احادیث"},
     {"key": "roles:manage", "group": "نقش‌ها و کاربران", "label": "مدیریت نقش‌ها، مجوزها و حساب‌های مدیریتی"},
+    {"key": "totp:manage", "group": "امنیت و ممیزی", "label": "فعال‌سازی و بازتولید Google Authenticator کاربران"},
     {"key": "audit:read", "group": "امنیت و ممیزی", "label": "مشاهده دفتر ممیزی"},
     {"key": "audit:verify", "group": "امنیت و ممیزی", "label": "راستی‌آزمایی زنجیره SHA-256"},
     {"key": "security:read", "group": "امنیت و ممیزی", "label": "مشاهده ماتریس STRIDE/ASVS"},
     {"key": "sessions:read", "group": "امنیت و ممیزی", "label": "مشاهده نشست‌های فعال"},
-    {"key": "sessions:revoke", "group": "امنیت و ممیزی", "label": "ابطال نشست‌های فعال"},
+    {"key": "sessions:revoke", "group": "امنیت و ممیزی", "label": "ابطال نشست‌ها (تکی، کاربر و گروهی)"},
+    {"key": "sessions:policy", "group": "امنیت و ممیزی", "label": "تنظیم مهلت انقضای نشست گروه‌ها و نقش‌ها"},
+    {"key": "ui:manage", "group": "تنظیمات ظاهری", "label": "انتخاب مدل انیمیشن ورود و تنظیمات نمایشی"},
 ]
 
 ALL_ADMIN_PERMS: frozenset[str] = frozenset(p["key"] for p in PERMISSION_CATALOG)
@@ -148,6 +154,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "dashboard:read",
         "employees:read", "employees:create", "employees:edit", "employees:approve",
         "employees:suspend", "employees:reactivate", "employees:exit",
+        "org_chart:read", "org_chart:manage",
         "policies:read", "reports:read", "support:manage", "notifications:manage",
     }),
     "finance": frozenset({
@@ -165,14 +172,14 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "providers:read", "providers:manage",
         "sms:manage", "email:manage", "notifications:manage",
         "audit:read", "audit:verify", "security:read",
-        "sessions:read", "sessions:revoke", "reports:read",
+        "sessions:read", "sessions:revoke", "sessions:policy", "totp:manage", "ui:manage", "reports:read",
     }),
     "support": frozenset({
         "dashboard:read",
-        "support:manage", "notifications:manage", "employees:read", "reports:read",
+        "support:manage", "calendar:manage", "notifications:manage", "employees:read", "org_chart:read", "reports:read",
     }),
     "auditor": frozenset({
-        "dashboard:read", "employees:read", "policies:read", "ledger:read",
+        "dashboard:read", "employees:read", "org_chart:read", "policies:read", "ledger:read",
         "providers:read", "reconciliation:read", "payroll:read",
         "financial_appendix:read", "reports:read",
         "audit:read", "audit:verify", "security:read",

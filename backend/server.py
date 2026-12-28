@@ -32,6 +32,7 @@ from .auth import (
     get_session_timing,
     login_admin,
     request_employee_otp,
+    require_any_permission,
     require_permission,
     resolve_session,
     revoke_all_principal_sessions,
@@ -2087,7 +2088,7 @@ def make_handler(app: RasaApplication):
                 return
 
             if method == "PUT" and path == "/api/v1/admin/ui-settings":
-                require_permission(principal, "sessions:revoke")
+                require_any_permission(principal, "ui:manage", "sessions:revoke")
                 body, _ = self._read_json()
                 reject_unknown_keys(body, frozenset({"login_animation_model"}))
                 val = require_str(body, "login_animation_model", 3, 16).lower()
@@ -2142,7 +2143,7 @@ def make_handler(app: RasaApplication):
                 return
 
             if method == "PUT" and path == "/api/v1/admin/sessions/policies":
-                require_permission(principal, "sessions:revoke")
+                require_any_permission(principal, "sessions:policy", "sessions:revoke")
                 body, _ = self._read_json()
                 reject_unknown_keys(body, frozenset({"target", "role", "group", "timeout_minutes", "apply_to_active"}))
                 target = require_str(body, "target", 4, 16)

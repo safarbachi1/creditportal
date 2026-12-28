@@ -237,6 +237,14 @@ def require_permission(principal: Principal | None, permission: str) -> Principa
     return principal
 
 
+def require_any_permission(principal: Principal | None, *permissions: str) -> Principal:
+    if principal is None:
+        raise AuthError("احراز هویت الزامی است.", 401, "UNAUTHENTICATED")
+    if not any(principal.has_permission(p) for p in permissions):
+        raise AuthError("دسترسی غیرمجاز برای نقش فعلی.", 403, "FORBIDDEN")
+    return principal
+
+
 def request_employee_otp(
     conn: sqlite3.Connection,
     settings: Settings,

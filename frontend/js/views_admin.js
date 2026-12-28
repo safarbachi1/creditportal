@@ -28,7 +28,7 @@ import {
 
 const ADMIN_TABS = [
   { id: 'dashboard', label: 'داشبورد', icon: 'dashboard', perm: 'dashboard:read' },
-  { id: 'org_chart', label: 'چارت سازمانی', icon: 'building', perm: 'employees:read' },
+  { id: 'org_chart', label: 'چارت سازمانی', icon: 'building', perm: 'org_chart:read' },
   { id: 'employees', label: 'کارکنان و عضویت', icon: 'users', perm: 'employees:read' },
   { id: 'policies', label: 'سیاست‌های اعتبار', icon: 'sliders', perm: 'policies:read' },
   { id: 'ledger', label: 'دفتر مرکزی اعتبار', icon: 'book', perm: 'ledger:read' },
@@ -40,7 +40,7 @@ const ADMIN_TABS = [
   { id: 'sms_notifications', label: 'پیامک، یادآور و اعلان‌ها', icon: 'sms', perm: 'sms:manage' },
   { id: 'email_marketing', label: 'ایمیل و کمپین‌ها', icon: 'mail', perm: 'email:manage' },
   { id: 'support_admin', label: 'پشتیبانی و پایگاه دانش', icon: 'chat', perm: 'support:manage' },
-  { id: 'calendar_admin', label: 'تقویم، مناسبت‌ها و احادیث', icon: 'calendar', perm: 'support:manage' },
+  { id: 'calendar_admin', label: 'تقویم، مناسبت‌ها و احادیث', icon: 'calendar', perm: 'calendar:manage' },
   { id: 'rbac_admin', label: 'نقش‌ها و کاربران', icon: 'key', perm: 'roles:manage' },
   { id: 'sessions_admin', label: 'مدیریت نشست‌ها', icon: 'monitor', perm: 'sessions:read' },
   { id: 'audit', label: 'ممیزی و امنیت', icon: 'shield', perm: 'audit:read' },
@@ -784,6 +784,8 @@ function renderSessionsAdmin(state, perms) {
   const level2Cnt = all.filter((s) => s.principal_type === 'admin' && s.role !== 'superadmin' && !s.current).length;
   const empCnt = all.filter((s) => s.principal_type === 'employee').length;
   const canRevoke = perms.has('sessions:revoke');
+  const canPolicy = perms.has('sessions:policy') || canRevoke;
+  const canUiManage = perms.has('ui:manage') || canRevoke;
   const empPolicyMin = policies.find((p) => p.role === 'employee')?.timeout_minutes ?? 10;
   const l2PolicyMin = policies.find((p) => p.group === 'level2_admins')?.timeout_minutes ?? 10;
   const saPolicyMin = policies.find((p) => p.role === 'superadmin')?.timeout_minutes ?? 10;
@@ -811,7 +813,7 @@ function renderSessionsAdmin(state, perms) {
         </div>
       </div>
 
-      ${canRevoke ? `
+      ${canUiManage ? `
         <div class="card card-pad">
           <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
             <div>
@@ -850,7 +852,9 @@ function renderSessionsAdmin(state, perms) {
             </div>
           </div>
         </div>
+      ` : ''}
 
+      ${canPolicy ? `
         <div class="card card-pad">
           <div class="row-between" style="flex-wrap:wrap;gap:10px;margin-bottom:12px;">
             <div>

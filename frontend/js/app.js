@@ -270,6 +270,9 @@ function render() {
     renderAdminCharts(state.adminDashboard, { skipAnim: Boolean(state.adminChartsAnimated) });
     state.adminChartsAnimated = true;
   }
+  if (state.portal === 'admin' || state.portal === 'employee' || state.portal === 'sandbox') {
+    maybeShowSwipeHint();
+  }
   if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
     requestAnimationFrame(() => scalePreviewSheets());
   }
@@ -2107,6 +2110,78 @@ function syncProviderCarouselOverflow() {
   wrap.classList.toggle('has-overflow', track.scrollWidth > track.clientWidth + 4);
 }
 
+function dismissSwipeHint() {
+  const el = document.getElementById('swipeHintToast');
+  if (!el) return;
+  el.classList.add('is-hiding');
+  setTimeout(() => el.remove(), 360);
+}
+
+function maybeShowSwipeHint() {
+  try {
+    const isTouchOrNarrow = window.innerWidth <= 900 || (navigator.maxTouchPoints || 0) > 0;
+    if (!isTouchOrNarrow) return;
+    if (sessionStorage.getItem('rasa_swipe_hint_shown') === '1') return;
+    if (document.getElementById('swipeHintToast')) return;
+    sessionStorage.setItem('rasa_swipe_hint_shown', '1');
+    const el = document.createElement('div');
+    el.id = 'swipeHintToast';
+    el.className = 'swipe-hint-toast';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `
+      <span class="swipe-hint-arrows" aria-hidden="true">
+        <span class="sh-arr sh-a1">‹</span>
+        <span class="sh-arr sh-a2">‹</span>
+        <span class="sh-arr sh-a3">‹</span>
+      </span>
+      <span class="swipe-hint-text">با کشیدن انگشت از راست به چپ، منو باز و بسته می‌شود</span>
+    `;
+    el.addEventListener('click', dismissSwipeHint);
+    document.body.appendChild(el);
+    setTimeout(dismissSwipeHint, 4800);
+  } catch { /* ignore */ }
+}
+
+function initDrawerSwipeGesture() {
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  let startedInteractive = false;
+
+  document.addEventListener('touchstart', (ev) => {
+    if (ev.touches.length !== 1) return;
+    const inWs = state.portal === 'admin' || state.portal === 'employee' || state.portal === 'sandbox';
+    if (!inWs || window.innerWidth > 1024) return;
+    const target = ev.target;
+    startedInteractive = Boolean(target && target.closest && target.closest('input, textarea, select, .table-wrap, .org-canvas, .prov-carousel-track, .rp-stage'));
+    startX = ev.touches[0].clientX;
+    startY = ev.touches[0].clientY;
+    tracking = true;
+  }, { passive: true });
+
+  document.addEventListener('touchend', (ev) => {
+    if (!tracking || startedInteractive || !ev.changedTouches.length) {
+      tracking = false;
+      return;
+    }
+    tracking = false;
+    const endX = ev.changedTouches[0].clientX;
+    const endY = ev.changedTouches[0].clientY;
+    const dx = endX - startX;
+    const dy = endY - startY;
+    if (Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+
+    // Swipe right -> left opens RTL drawer; swipe left -> right closes it
+    if (dx < 0 && !state.sidebarOpen) {
+      toggleMobileSidebarDom(true);
+      dismissSwipeHint();
+    } else if (dx > 0 && state.sidebarOpen) {
+      toggleMobileSidebarDom(false);
+      dismissSwipeHint();
+    }
+  }, { passive: true });
+}
+
 function startLiveClock() {
   setInterval(() => {
     const el = document.getElementById('liveTehranClock');
@@ -2130,6 +2205,7 @@ async function boot() {
   startLiveClock();
   startSessionTicker();
   startHeroScenarioLoop();
+  initDrawerSwipeGesture();
   render();
   await loadPublicData();
   try {

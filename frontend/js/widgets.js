@@ -77,12 +77,12 @@ export function renderFloatingWidgets(state) {
     </div>
 
     ${state.supportOpen ? `
-      <aside class="float-panel float-panel-right ${wsCls}" aria-label="پشتیبانی رسا">
+      <aside class="float-panel float-panel-right ${wsCls}" aria-label="پشتیبانی سازمان">
         <div class="fp-head">
           <div class="row" style="gap:9px;">
             <span class="fp-dot"></span>
             <div>
-              <div class="fw-700 text-sm">${escapeHtml(cfg.responder_title || 'پشتیبانی رسا')}</div>
+              <div class="fw-700 text-sm">${escapeHtml(cfg.responder_title || 'پشتیبانی سازمان')}</div>
               <div class="text-xs" style="color:#d1fae5;">${escapeHtml(cfg.working_hours || 'شنبه تا چهارشنبه ۰۸:۳۰ تا ۱۷:۰۰')}</div>
             </div>
           </div>

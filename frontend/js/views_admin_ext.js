@@ -378,7 +378,7 @@ export function renderEmailMarketing(state) {
             <form id="emailTestForm" class="card card-pad stack">
               <h3 class="card-title">آزمون ارسال ایمیل</h3>
               <div class="field"><label class="label">ایمیل گیرنده</label><input id="emTestTo" class="input mono" type="email" placeholder="admin@rasa.ir" required /></div>
-              <div class="field"><label class="label">موضوع</label><input id="emTestSubj" class="input" value="آزمون اتصال SMTP سامانه رسا" required /></div>
+              <div class="field"><label class="label">موضوع</label><input id="emTestSubj" class="input" value="آزمون اتصال SMTP سامانه سازمان" required /></div>
               <button type="submit" class="btn btn-success btn-full">${icon('mail', 'icon-sm')} ارسال ایمیل آزمایشی</button>
             </form>
           </div>

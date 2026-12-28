@@ -29,7 +29,7 @@ const PAPER_DIMS = {
 
 const CURRENCY_COLS = new Set([
   'سقف کل', 'تخصیص‌یافته', 'مصرف', 'رزرو', 'بدهی',
-  'مبلغ', 'کارمزد', 'ثبت رسا', 'گزارش تامین‌کننده', 'اختلاف',
+  'مبلغ', 'کارمزد', 'ثبت سازمان', 'گزارش تامین‌کننده', 'اختلاف',
 ]);
 
 const COMPACT_COLS = new Set([
@@ -110,7 +110,7 @@ export function createDefaultReportConfig() {
     showGuides: false,
     customTitle: '',
     customSubtitle: '',
-    footerNote: 'سند رسمی گزارش‌ساز سامانه اعتبار و خدمات رفاهی رسا',
+    footerNote: 'سند رسمی گزارش‌ساز سامانه اعتبار و خدمات رفاهی سازمان',
     search: '',
     sortCol: -1,
     sortDir: 'asc',
@@ -466,7 +466,7 @@ export function computeReportLayout(reportData, cfg, todayData) {
 
   const title = (cfg.customTitle || '').trim() || reportData?.title || 'گزارش جامع';
   const subtitle = (cfg.customSubtitle || '').trim() || (
-    cfg.search ? `فیلتر فعال: «${cfg.search}»` : 'سامانه یکپارچه اعتبار و خدمات رفاهی رسا'
+    cfg.search ? `فیلتر فعال: «${cfg.search}»` : 'سامانه یکپارچه اعتبار و خدمات رفاهی سازمان'
   );
   const now = new Date();
   const timeStr = `${toFa(String(now.getHours()).padStart(2, '0'))}:${toFa(String(now.getMinutes()).padStart(2, '0'))}`;
@@ -605,7 +605,7 @@ export function renderReportSheetHtml(layout, pageIdx, opts = {}) {
 
         ${cfg.showFooter ? `
           <footer class="rp-doc-foot">
-            <span>${escapeHtml(cfg.footerNote || 'سامانه اعتبار و خدمات رفاهی رسا')}</span>
+            <span>${escapeHtml(cfg.footerNote || 'سامانه اعتبار و خدمات رفاهی سازمان')}</span>
             <span class="tnum">صفحه ${toFa(pageIdx + 1)} از ${toFa(pages.length)}</span>
           </footer>
         ` : ''}
@@ -699,7 +699,7 @@ export function renderReportsBuilder(state) {
               </div>
               <div class="field" style="margin-bottom:8px;">
                 <label class="label">زیرعنوان / شرح تکمیلی</label>
-                <input type="text" class="input" data-rp-input="customSubtitle" value="${escapeHtml(cfg.customSubtitle)}" placeholder="سامانه اعتبار و خدمات رفاهی رسا" />
+                <input type="text" class="input" data-rp-input="customSubtitle" value="${escapeHtml(cfg.customSubtitle)}" placeholder="سامانه اعتبار و خدمات رفاهی سازمان" />
               </div>
               <div class="field" style="margin-bottom:8px;">
                 <label class="label">جست‌وجوی سریع در رکوردها</label>

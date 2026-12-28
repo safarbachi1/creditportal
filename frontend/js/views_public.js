@@ -278,7 +278,7 @@ function renderHeroCardStageClassic() {
               <span class="hero-card-chip"></span>
               <div>
                 <div class="hero-card-title">کارت اعتبار سازمانی</div>
-                <div class="hero-card-sub">سامانه رفاهی رسا</div>
+                <div class="hero-card-sub">سامانه رفاهی سازمان</div>
               </div>
             </div>
             <span class="hero-card-pill" id="heroCardPill">انتخاب پذیرنده</span>
@@ -296,7 +296,7 @@ function renderHeroCardStageClassic() {
           </div>
         </div>
         <div class="hero-wallet-pocket">
-          <span class="hero-pocket-label">کیف اعتبار یکپارچه رسا</span>
+          <span class="hero-pocket-label">کیف اعتبار یکپارچه سازمان</span>
         </div>
       </div>
 
@@ -330,7 +330,7 @@ function renderLandingClassic(state) {
       <div class="container">
         <div class="landing-hero-grid">
           <div class="anim-up">
-            <div class="hero-kicker">درگاه رفاهی کارکنان سازمان رسا</div>
+            <div class="hero-kicker">درگاه رفاهی کارکنان سازمان</div>
             <h1 class="hero-title-lg">
               دسترسی ساده و یکپارچه به <span>اعتبارات رفاهی</span>
             </h1>
@@ -346,7 +346,7 @@ function renderLandingClassic(state) {
               </button>
             </div>
             <div class="text-xs text-muted" style="margin-top:10px;">
-              عضویت و فعال‌سازی اعتبار برای کارکنان تاییدشده سازمان رسا فراهم است.
+              عضویت و فعال‌سازی اعتبار برای کارکنان تاییدشده سازمان فراهم است.
             </div>
           </div>
 
@@ -458,7 +458,7 @@ function renderLandingClassic(state) {
     <footer class="site-footer">
       <div class="container row-between" style="gap:10px;">
         <div class="row" style="gap:10px;flex-wrap:wrap;">
-          <strong style="color:var(--text);">سامانه اعتبار و خدمات رفاهی رسا</strong>
+          <strong style="color:var(--text);">سامانه اعتبار و خدمات رفاهی سازمان</strong>
           <span class="text-xs text-muted">· ساعات پاسخگویی: شنبه تا چهارشنبه ۰۸:۳۰ تا ۱۷:۰۰</span>
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;">
@@ -500,7 +500,7 @@ function renderLandingModern(state) {
       <div class="container">
         <div class="lp-hero-grid">
           <div class="anim-up">
-            <div class="lp-kicker"><span class="lp-kicker-dot"></span> درگاه یکپارچه رفاهی کارکنان سازمان رسا</div>
+            <div class="lp-kicker"><span class="lp-kicker-dot"></span> درگاه یکپارچه رفاهی کارکنان سازمان</div>
             <h1 class="lp-title">دسترسی سریع، امن و شفاف به <span class="lp-grad">اعتبار خرید سازمانی</span></h1>
             <p class="lp-lead">
               مانده اعتبار خود را ببینید، قسط‌ها را پیش از خرید شبیه‌سازی کنید و از شبکه‌ی پذیرندگان طرف قرارداد در یک محیط منظم و یکپارچه خرید نمایید.
@@ -724,7 +724,7 @@ function renderLandingModern(state) {
     <footer class="site-footer">
       <div class="container row-between" style="gap:10px;flex-wrap:wrap;">
         <div class="row" style="gap:10px;flex-wrap:wrap;">
-          <strong style="color:var(--text);">سامانه اعتبار و خدمات رفاهی رسا</strong>
+          <strong style="color:var(--text);">سامانه اعتبار و خدمات رفاهی سازمان</strong>
           <span class="text-xs text-muted tnum">· ساعات پاسخگویی: شنبه تا چهارشنبه ۰۸:۳۰ تا ۱۷:۰۰</span>
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;">
@@ -747,7 +747,7 @@ export function renderEmployeeLogin(state) {
         <div class="row" style="z-index:1;">
           <div class="brand-mark" style="background:rgba(255,255,255,0.2);">${icon('shield')}</div>
           <div style="text-align:right;">
-            <div class="fw-800" style="font-size:15px;">سامانه اعتبار رسا</div>
+            <div class="fw-800" style="font-size:15px;">سامانه اعتبار سازمان</div>
             <div class="text-xs" style="color:#d1fae5;">درگاه خدمات رفاهی کارکنان</div>
           </div>
         </div>
@@ -765,7 +765,7 @@ export function renderEmployeeLogin(state) {
           </p>
         </div>
 
-        <div class="text-xs" style="color:#d1fae5;z-index:1;">سامانه اعتبار رسا · سال ۱۴۰۵</div>
+        <div class="text-xs" style="color:#d1fae5;z-index:1;">سامانه اعتبار سازمان · سال ۱۴۰۵</div>
       </div>
 
       <div class="split-auth-form-side">
@@ -838,7 +838,7 @@ export function renderEmployeeLogin(state) {
           ` : step === 1 ? `
             <form id="empOtpReqForm" class="stack-sm">
               <div class="field">
-                <label class="label" for="empIdentifier">شناسه رسا / کد ملی / شماره همراه</label>
+                <label class="label" for="empIdentifier">شناسه سازمان / کد ملی / شماره همراه</label>
                 <input id="empIdentifier" class="input mono" type="text" value="${escapeHtml(state.empLogin.identifier)}" placeholder="6219-8610-4428-9104" required />
               </div>
               <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">دریافت کد ورود ${icon('arrowLeft', 'icon-sm')}</button>
@@ -907,7 +907,7 @@ export function renderAdminLogin(state) {
         <div class="row" style="z-index:1;">
           <div class="brand-mark" style="background:rgba(255,255,255,0.2);">${icon('shield')}</div>
           <div style="text-align:right;">
-            <div class="fw-800" style="font-size:15px;">پنل مدیریت رسا</div>
+            <div class="fw-800" style="font-size:15px;">پنل مدیریت سازمان</div>
             <div class="text-xs" style="color:#d1fae5;">مختص مدیران و کارشناسان</div>
           </div>
         </div>

@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS email_settings (
     use_tls INTEGER NOT NULL DEFAULT 1,
     username TEXT NOT NULL DEFAULT '',
     password_enc TEXT NOT NULL DEFAULT '',
-    from_name TEXT NOT NULL DEFAULT 'سامانه اعتبار رسا',
+    from_name TEXT NOT NULL DEFAULT 'سامانه اعتبار سازمان',
     from_email TEXT NOT NULL DEFAULT 'noreply@rasa.ir',
     updated_at TEXT NOT NULL
 );
@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS email_logs (
 CREATE TABLE IF NOT EXISTS support_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     enabled INTEGER NOT NULL DEFAULT 1,
-    responder_title TEXT NOT NULL DEFAULT 'پاسخگوی پشتیبانی رسا',
+    responder_title TEXT NOT NULL DEFAULT 'پاسخگوی پشتیبانی سازمان',
     welcome_message TEXT NOT NULL DEFAULT 'موضوع مورد نظر را انتخاب کنید یا پرسش خود را بنویسید.',
     fallback_message TEXT NOT NULL DEFAULT 'پاسخ قطعی برای این پرسش در پایگاه دانش ثبت نشده است. اطلاعات تماس خود را جهت ارجاع به کارشناس وارد کنید.',
     working_hours TEXT NOT NULL DEFAULT 'شنبه تا چهارشنبه ۰۸:۳۰ تا ۱۷:۰۰',
@@ -407,12 +407,12 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
 
     if conn.execute("SELECT COUNT(*) AS c FROM sms_templates").fetchone()["c"] == 0:
         sms_tpls = [
-            ("otp_login", "کد یکبار مصرف ورود", "rasa-otp", "104512", "کد ورود به سامانه اعتبار رسا: {token1}", ["code"]),
+            ("otp_login", "کد یکبار مصرف ورود", "rasa-otp", "104512", "کد ورود به سامانه اعتبار سازمان: {token1}", ["code"]),
             ("purchase_reserved", "رزرو اعتبار خرید", "rasa-reserve", "104513", "مبلغ {token1} تومان نزد {token2} رزرو شد. کد: {token3}", ["amount", "provider", "tx_id"]),
             ("purchase_verified", "تایید نهایی خرید", "rasa-verify", "104514", "خرید مبلغ {token1} تومان نزد {token2} تایید شد. رهگیری: {token3}", ["amount", "provider", "trace_id"]),
             ("installment_reminder", "یادآور سررسید قسط", "rasa-installment", "104515", "یادآور سررسید قسط {token1} به مبلغ {token2} تومان در تاریخ {token3}", ["provider", "amount", "due_date"]),
             ("credit_suspended", "تعلیق اعتبار سازمانی", "rasa-suspend", "104516", "اعتبار سازمانی شما در تاریخ {token1} تعلیق شد.", ["date"]),
-            ("password_reset", "لینک بازیابی رمز عبور", "rasa-reset", "104517", "کد بازیابی رمز عبور پنل مدیریت رسا: {token1}", ["code"]),
+            ("password_reset", "لینک بازیابی رمز عبور", "rasa-reset", "104517", "کد بازیابی رمز عبور پنل مدیریت سازمان: {token1}", ["code"]),
             ("ticket_reply", "پاسخ کارشناس پشتیبانی", "rasa-ticket", "104518", "پاسخ جدید برای تیکت {token1} ثبت شد.", ["ticket_id"]),
         ]
         for ek, title, kvn, mpy, raw, vars_list in sms_tpls:
@@ -469,18 +469,18 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
             INSERT INTO email_settings (
                 id, mode, enabled, smtp_host, smtp_port, use_tls,
                 username, password_enc, from_name, from_email, updated_at
-            ) VALUES (1, 'sandbox', 1, 'smtp.rasa.ir', 587, 1, '', '', 'سامانه اعتبار رسا', 'noreply@rasa.ir', ?)
+            ) VALUES (1, 'sandbox', 1, 'smtp.rasa.ir', 587, 1, '', '', 'سامانه اعتبار سازمان', 'noreply@rasa.ir', ?)
             """,
             (now_iso,),
         )
 
     if conn.execute("SELECT COUNT(*) AS c FROM email_templates").fetchone()["c"] == 0:
         tpls = [
-            ("installment_due", "اطلاع‌رسانی سررسید قسط", "یادآور سررسید قسط اعتبار سازمانی رسا",
-             "<div dir='rtl' style='font-family:Tahoma,sans-serif;line-height:1.8'><h3>{{name}} گرامی</h3><p>مبلغ قسط سررسیدشده شما در تاریخ <strong>{{due_date}}</strong> برابر با <strong>{{amount}}</strong> تومان است.</p><p>واحد مالی سازمان رسا</p></div>",
+            ("installment_due", "اطلاع‌رسانی سررسید قسط", "یادآور سررسید قسط اعتبار سازمانی",
+             "<div dir='rtl' style='font-family:Tahoma,sans-serif;line-height:1.8'><h3>{{name}} گرامی</h3><p>مبلغ قسط سررسیدشده شما در تاریخ <strong>{{due_date}}</strong> برابر با <strong>{{amount}}</strong> تومان است.</p><p>واحد مالی سازمان</p></div>",
              ["name", "due_date", "amount"]),
-            ("provider_announcement", "اطلاعیه فعال‌سازی تامین‌کننده", "اطلاعیه خدمات اعتباری جدید سازمان رسا",
-             "<div dir='rtl' style='font-family:Tahoma,sans-serif;line-height:1.8'><h3>{{name}} گرامی</h3><p>تامین‌کننده جدید در سامانه اعتبار سازمانی رسا فعال شد. برای مشاهده سهمیه و شناسه مستعار وارد درگاه شوید.</p></div>",
+            ("provider_announcement", "اطلاعیه فعال‌سازی تامین‌کننده", "اطلاعیه خدمات اعتباری جدید سازمان",
+             "<div dir='rtl' style='font-family:Tahoma,sans-serif;line-height:1.8'><h3>{{name}} گرامی</h3><p>تامین‌کننده جدید در سامانه اعتبار سازمانی فعال شد. برای مشاهده سهمیه و شناسه مستعار وارد درگاه شوید.</p></div>",
              ["name"]),
             ("monthly_summary", "گزارش ماهانه اعتبار رفاهی", "خلاصه وضعیت اعتبار سازمانی دوره {{period}}",
              "<div dir='rtl' style='font-family:Tahoma,sans-serif;line-height:1.8'><h3>{{name}} گرامی</h3><p>خلاصه مصرف و مانده اعتبار شما در دوره <strong>{{period}}</strong> از طریق پنل کارمند در دسترس است.</p></div>",
@@ -517,7 +517,7 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
                 id, enabled, responder_title, welcome_message, fallback_message,
                 working_hours, auto_escalate_enabled, updated_at
             ) VALUES (
-                1, 1, 'پشتیبانی رسا',
+                1, 1, 'پشتیبانی سازمان',
                 'پرسش خود را از گزینه‌های زیر انتخاب کنید یا عبارت مورد نظر را ارسال نمایید.',
                 'پاسخ قطعی برای این مورد در پایگاه دانش ثبت نشده است. فرم ارجاع را تکمیل کنید تا کارشناس بررسی نماید.',
                 'شنبه تا چهارشنبه ۰۸:۳۰ تا ۱۷:۰۰', 1, ?
@@ -528,16 +528,16 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
 
     if conn.execute("SELECT COUNT(*) AS c FROM faq_items").fetchone()["c"] == 0:
         faqs = [
-            ("ورود و امنیت", "آیا شناسه ۱۶ رقمی رسا به تنهایی برای ورود کافی است؟", "شناسه 16 رقمی ورود رمز عبور otp",
-             "خیر. شناسه ۱۶ رقمی صرفاً شناسه داخلی کارمند در درگاه رسا است. ورود تنها با تایید رمز یکبار مصرف (OTP) یا ورود یکپارچه سازمانی (SSO) انجام می‌شود.", 1, 1, 18),
+            ("ورود و امنیت", "آیا شناسه ۱۶ رقمی سازمان به تنهایی برای ورود کافی است؟", "شناسه 16 رقمی ورود رمز عبور otp",
+             "خیر. شناسه ۱۶ رقمی صرفاً شناسه داخلی کارمند در درگاه سازمان است. ورود تنها با تایید رمز یکبار مصرف (OTP) یا ورود یکپارچه سازمانی (SSO) انجام می‌شود.", 1, 1, 18),
             ("تامین‌کنندگان", "نحوه خرید از دیجی‌پی و تارا چگونه است؟", "دیجی پی تارا خرید بارکد تیکت deliver verify",
              "در پنل کارکنان از بخش تامین‌کنندگان و خرید، مبلغ و اقساط را ثبت کنید. برای دیجی‌پی جریان ticket → verify → deliver و برای تارا جریان token/barcode → verify اجرا می‌شود.", 1, 1, 24),
             ("اقساط و تسویه", "آیا با پرداخت قسط، سقف اعتبار مجدداً افزایش می‌یابد؟", "قسط بازپرداخت سقف اعتبار افزایش تسویه کسر از حقوق",
-             "طبق سیاست فعلی سازمان رسا، بازپرداخت قسط از مانده بدهی کسر می‌شود و به‌صورت خودکار باعث افزایش سقف اعتبار قابل استفاده در همان دوره نمی‌گردد.", 1, 1, 31),
+             "طبق سیاست فعلی سازمان، بازپرداخت قسط از مانده بدهی کسر می‌شود و به‌صورت خودکار باعث افزایش سقف اعتبار قابل استفاده در همان دوره نمی‌گردد.", 1, 1, 31),
             ("مرجوعی و لغو", "اعتبار خریدهای لغوشده یا مرجوعی چه زمانی آزاد می‌شود؟", "مرجوعی لغو آزادسازی refund reverse",
              "پس از دریافت رویداد معتبر امضاشده (Webhook) از تامین‌کننده، اعتبار به‌صورت خودکار در دفتر مرکزی آزاد می‌شود. در صورت تاخیر بیش از ۲۴ ساعت، تیکت مغایرت ثبت کنید.", 1, 1, 15),
             ("حریم خصوصی", "چه اطلاعاتی در اختیار تامین‌کننده قرار می‌گیرد؟", "حریم خصوصی اطلاعات هویتی کد ملی موبایل شناسه مستعار pii",
-             "کد ملی و موبایل به‌صورت رمزنگاری‌شده در رسا نگهداری می‌شوند. در استعلام‌های سرور به سرور، صرفاً شناسه مستعار اختصاصی و مانده سهمیه منتقل می‌شود.", 1, 1, 12),
+             "کد ملی و موبایل به‌صورت رمزنگاری‌شده در سازمان نگهداری می‌شوند. در استعلام‌های سرور به سرور، صرفاً شناسه مستعار اختصاصی و مانده سهمیه منتقل می‌شود.", 1, 1, 12),
             ("خروج از سازمان", "در صورت خروج از سازمان چه تغییری روی حساب اعمال می‌شود؟", "خروج تعلیق ابطال نشست تسویه",
              "با ثبت خروج توسط منابع انسانی، تمامی شناسه‌های مستعار در تامین‌کنندگان فوراً باطل و نشست‌های فعال کارمند در سرور قطع می‌شوند.", 1, 1, 9),
         ]

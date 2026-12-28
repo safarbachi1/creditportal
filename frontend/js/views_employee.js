@@ -201,7 +201,7 @@ function renderOverview(state, data) {
         <div class="virtual-card" style="height:100%;">
           <div class="row-between">
             <div>
-              <div class="text-xs" style="color:#cbd5e1;">شناسه اعتبار سازمانی رسا</div>
+              <div class="text-xs" style="color:#cbd5e1;">شناسه اعتبار سازمانی</div>
               <div class="fw-700" style="font-size:16px;margin-top:2px;">${escapeHtml(emp.full_name)}</div>
             </div>
             <span class="badge ${emp.status === 'active' ? 'badge-success' : 'badge-danger'}">${emp.status === 'active' ? 'فعال' : 'تعلیق'}</span>
@@ -452,7 +452,7 @@ function renderInstallments(data) {
           <strong>قاعده بازپرداخت و سقف اعتبار:</strong>
           ${emp.repayment_increases_limit
             ? 'در سیاست فعلی، بازپرداخت اقساط می‌تواند سقف قابل استفاده را بازیابی کند.'
-            : 'طبق قرارداد فعلی سازمان رسا، پرداخت هر قسط از مانده بدهی کسر می‌شود اما به تنهایی باعث افزایش مجدد سقف اعتبار قابل استفاده در دوره جاری نمی‌گردد.'}
+            : 'طبق قرارداد فعلی سازمان، پرداخت هر قسط از مانده بدهی کسر می‌شود اما به تنهایی باعث افزایش مجدد سقف اعتبار قابل استفاده در دوره جاری نمی‌گردد.'}
           روش تسویه: <strong>${emp.settlement_mode === 'payroll_deduction' ? 'کسر مستقیم از حقوق' : 'پرداخت مستقیم توسط کارمند'}</strong>
         </div>
       </div>
@@ -532,11 +532,11 @@ function renderPrivacy(data) {
               </tr>
             </thead>
             <tbody>
-              <tr><td class="fw-700">نام، کد ملی و شماره موبایل</td><td><span class="badge badge-primary">صرفاً سامانه رسا</span></td><td class="text-sm text-muted">رمزنگاری‌شده در پایگاه داده؛ عدم ارسال در استعلام استاندارد تامین‌کننده</td></tr>
-              <tr><td class="fw-700">شناسه ۱۶ رقمی داخلی</td><td><span class="badge badge-primary">صرفاً سامانه رسا</span></td><td class="text-sm text-muted">مستقل از داده‌های هویتی؛ غیرمجاز به عنوان رمز عبور یا توکن خرید</td></tr>
-              <tr><td class="fw-700">شناسه مستعار تامین‌کننده</td><td>رسا و همان تامین‌کننده</td><td class="text-sm text-muted">مجزا بین تارا، دیجی‌پی و نسیبا؛ قابل ابطال فوری</td></tr>
-              <tr><td class="fw-700">سقف، مانده سهمیه و مدت</td><td>رسا و همان تامین‌کننده</td><td class="text-sm text-muted">کنترل‌شده در دفتر مرکزی رسا بر اساس سیاست مصوب</td></tr>
-              <tr><td class="fw-700">شناسه و مبلغ تراکنش</td><td>رسا و تامین‌کننده</td><td class="text-sm text-muted">جهت تطبیق مالی، رسیدگی به مغایرت و برنامه اقساط</td></tr>
+              <tr><td class="fw-700">نام، کد ملی و شماره موبایل</td><td><span class="badge badge-primary">صرفاً سامانه سازمان</span></td><td class="text-sm text-muted">رمزنگاری‌شده در پایگاه داده؛ عدم ارسال در استعلام استاندارد تامین‌کننده</td></tr>
+              <tr><td class="fw-700">شناسه ۱۶ رقمی داخلی</td><td><span class="badge badge-primary">صرفاً سامانه سازمان</span></td><td class="text-sm text-muted">مستقل از داده‌های هویتی؛ غیرمجاز به عنوان رمز عبور یا توکن خرید</td></tr>
+              <tr><td class="fw-700">شناسه مستعار تامین‌کننده</td><td>سازمان و همان تامین‌کننده</td><td class="text-sm text-muted">مجزا بین تارا، دیجی‌پی و نسیبا؛ قابل ابطال فوری</td></tr>
+              <tr><td class="fw-700">سقف، مانده سهمیه و مدت</td><td>سازمان و همان تامین‌کننده</td><td class="text-sm text-muted">کنترل‌شده در دفتر مرکزی سازمان بر اساس سیاست مصوب</td></tr>
+              <tr><td class="fw-700">شناسه و مبلغ تراکنش</td><td>سازمان و تامین‌کننده</td><td class="text-sm text-muted">جهت تطبیق مالی، رسیدگی به مغایرت و برنامه اقساط</td></tr>
             </tbody>
           </table>
         </div>
@@ -580,7 +580,7 @@ function renderSupport(data) {
           <h3 class="card-title">روال آزادسازی اعتبار در لغو و مرجوعی</h3>
           <div class="text-sm text-muted" style="line-height:1.8;">
             <p style="margin:0 0 8px;">۱. پذیرنده درخواست ابطال یا مرجوعی را به تامین‌کننده (دیجی‌پی، تارا یا نسیبا) اعلام می‌کند.</p>
-            <p style="margin:0 0 8px;">۲. تامین‌کننده رویداد امضاشده (HMAC-SHA256) را به وب‌هوک رسا ارسال می‌نماید.</p>
+            <p style="margin:0 0 8px;">۲. تامین‌کننده رویداد امضاشده (HMAC-SHA256) را به وب‌هوک سازمان ارسال می‌نماید.</p>
             <p style="margin:0;">۳. اعتبار تنها پس از تایید امضا، زمان اعتبار و کنترل عدم تکرار (Idempotency) در دفتر مرکزی آزاد می‌شود.</p>
           </div>
         </div>

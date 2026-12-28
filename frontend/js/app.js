@@ -14,7 +14,7 @@ import {
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
-const MOD_VER = '36';
+const MOD_VER = '37';
 const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
 const lazyPending = {};
 const LAZY_IMPORTERS = {
@@ -2056,7 +2056,7 @@ function playLoginCelebration(user, forceModel = null) {
       : `6219-8610-0000-${String((user?.id || '0000').replace(/\D/g, '').padStart(4, '0')).slice(-4)}`;
     const segs = rawNum.split('-');
     const fullName = String(user?.full_name || 'کاربر سامانه');
-    const subRole = isEmp ? (user?.department || 'خدمات رفاهی کارکنان') : (user?.department || 'مدیریت سامانه رسا');
+    const subRole = isEmp ? (user?.department || 'خدمات رفاهی کارکنان') : (user?.department || 'مدیریت سامانه سازمان');
 
     const overlay = document.createElement('div');
     overlay.id = 'loginSplashOverlay';
@@ -2077,7 +2077,7 @@ function playLoginCelebration(user, forceModel = null) {
               </div>
               <div class="lc-face lc-front">
                 <div class="row-between">
-                  <span class="lc-front-brand">${icon('shield', 'icon-sm')} <span>اعتبار رفاهی رسا</span></span>
+                  <span class="lc-front-brand">${icon('shield', 'icon-sm')} <span>اعتبار رفاهی سازمان</span></span>
                   <span class="lc-front-badge">فعال</span>
                 </div>
                 <div class="lc-front-num mono" dir="ltr">
@@ -2108,7 +2108,7 @@ function playLoginCelebration(user, forceModel = null) {
             <div class="row-between">
               <div class="row" style="gap:8px;">
                 <span class="lc-glass-mark">ر</span>
-                <span style="font-size:12.5px;font-weight:800;">کارت اعتبار رسا</span>
+                <span style="font-size:12.5px;font-weight:800;">کارت اعتبار سازمان</span>
               </div>
               <span class="splash-card-chip" style="width:32px;height:22px;"></span>
             </div>
@@ -2457,7 +2457,7 @@ function openEmpDetailSheet(e) {
     <div class="rds-grid tnum">
       <div class="rds-kv"><span>کد ملی (ماسک)</span><bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(e.national_id_masked))}</bdi></div>
       <div class="rds-kv"><span>موبایل (ماسک)</span><bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(e.mobile_masked))}</bdi></div>
-      <div class="rds-kv"><span>شناسه ۱۶ رقمی رسا</span><bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(e.rasa_id))}</bdi></div>
+      <div class="rds-kv"><span>شناسه ۱۶ رقمی سازمان</span><bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(e.rasa_id))}</bdi></div>
       <div class="rds-kv"><span>سقف مصوب</span><span>${formatExactToman(e.total_limit_toman)}</span></div>
       <div class="rds-kv"><span>مانده قابل استفاده</span><span class="rds-val-ok">${formatExactToman(e.available_toman)}</span></div>
       <div class="rds-kv"><span>مصرف / رزرو</span><span>${formatExactToman(e.used_toman || 0)} / ${formatExactToman(e.reserved_toman || 0)}</span></div>

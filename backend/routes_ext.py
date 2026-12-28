@@ -427,7 +427,7 @@ def handle_extended_route(
                     ),
                 )
                 _dispatch_email_single(
-                    conn, settings, user["email"], "بازیابی رمز عبور پنل مدیریت رسا",
+                    conn, settings, user["email"], "بازیابی رمز عبور پنل مدیریت سازمان",
                     f"<div dir='rtl'>کد بازیابی: <strong>{raw_reset}</strong> (اعتبار: ۱۵ دقیقه)</div>",
                 )
                 write_audit(
@@ -1681,8 +1681,8 @@ def handle_extended_route(
             raise ValueError("ایمیل گیرنده نامعتبر است.")
         res = _dispatch_email_single(
             conn, settings, to_email,
-            str(body.get("subject") or "آزمون اتصال SMTP سامانه رسا")[:160],
-            "<div dir='rtl'><p>اتصال سرویس ایمیل سامانه رسا با موفقیت آزمایش شد.</p></div>",
+            str(body.get("subject") or "آزمون اتصال SMTP سامانه سازمان")[:160],
+            "<div dir='rtl'><p>اتصال سرویس ایمیل سامانه سازمان با موفقیت آزمایش شد.</p></div>",
         )
         send_json(200 if res.get("ok") else 502, res)
         return True
@@ -2187,7 +2187,7 @@ def handle_extended_route(
                 FROM reconciliations r JOIN providers pr ON pr.id = r.provider_id ORDER BY r.created_at DESC
                 """
             ).fetchall()
-            columns = ["شناسه", "تاریخ", "تامین‌کننده", "تراکنش", "نوع مغایرت", "ثبت رسا", "گزارش تامین‌کننده", "اختلاف", "وضعیت", "شرح"]
+            columns = ["شناسه", "تاریخ", "تامین‌کننده", "تراکنش", "نوع مغایرت", "ثبت سازمان", "گزارش تامین‌کننده", "اختلاف", "وضعیت", "شرح"]
             data_rows = [list(r) for r in rows if status_f == "all" or r[8] == status_f]
             title = "گزارش تطبیق مالی و مغایرت‌ها"
         elif rkey == "communications":

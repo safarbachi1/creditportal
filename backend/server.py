@@ -639,7 +639,7 @@ def make_handler(app: RasaApplication):
                 # Never leak stack traces or internal exception details to clients.
                 try:
                     write_audit(
-                        conn, actor_id="SYSTEM", actor_name="هسته مرکزی رسا", actor_role="system",
+                        conn, actor_id="SYSTEM", actor_name="هسته مرکزی سازمان", actor_role="system",
                         action="unhandled_server_error", target_type="api", target_id=path[:80],
                         outcome="error", level="error", ip_address=self._client_ip(), request_id=self._req_id(),
                     )
@@ -1872,7 +1872,7 @@ def make_handler(app: RasaApplication):
                             status, uptime_pct, avg_latency_ms, color_hex, stores_summary,
                             description, merchandise_groups_json, endpoints_json, created_at
                         ) VALUES (?, ?, ?, 'standard_adapter', ?, ?, ?, ?, ?, ?, ?, 'pilot', '100%', 120, '#0f766e',
-                                  'شبکه پذیرندگان جدید (در حال پایلوت)', 'اتصال افزوده‌شده از طریق لایه آداپتور مستقل رسا.', '[]', ?, ?)
+                                  'شبکه پذیرندگان جدید (در حال پایلوت)', 'اتصال افزوده‌شده از طریق لایه آداپتور مستقل سازمان.', '[]', ?, ?)
                         """,
                         (
                             pid, code, name,

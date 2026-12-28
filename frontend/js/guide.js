@@ -89,7 +89,7 @@ export function getGuideConfig(state) {
       { tab: 'org_chart', perm: 'employees:read', title: 'چارت سازمانی و همگام‌سازی', desc: 'معاونت‌ها و واحدها را به‌صورت درختی مدیریت کنید؛ تغییر نام واحد در کل سامانه اعمال می‌شود.', graphic: 'org' },
       { tab: 'employees', perm: 'employees:read', title: 'کارکنان و سهمیه‌بندی', desc: 'درخواست‌های عضویت جدید را تایید، شناسه ۱۶ رقمی صادر و سقف هر تامین‌کننده را تعیین کنید.', graphic: 'org' },
       { tab: 'ledger', perm: 'ledger:read', title: 'دفتر مرکزی اعتبار', desc: 'ثبت‌های غیرقابل‌تغییر تخصیص، رزرو، مصرف، آزادسازی و بازپرداخت با کنترل کلید یکتا.', graphic: 'ledger' },
-      { tab: 'reconciliation', perm: 'reconciliation:read', title: 'تطبیق مالی و مغایرت‌ها', desc: 'اختلاف مبالغ رسا با گزارش تامین‌کنندگان را بررسی، بسته‌بندی و خروجی CSV دریافت کنید.', graphic: 'shop' },
+      { tab: 'reconciliation', perm: 'reconciliation:read', title: 'تطبیق مالی و مغایرت‌ها', desc: 'اختلاف مبالغ سازمان با گزارش تامین‌کنندگان را بررسی، بسته‌بندی و خروجی CSV دریافت کنید.', graphic: 'shop' },
       { tab: 'payroll', perm: 'payroll:read', title: 'کسر از حقوق و تسویه', desc: 'لیست اقساط دوره را دریافت کرده و پس از تایید، بسته تسویه گروهی ثبت نمایید.', graphic: 'ledger' },
       { tab: 'support_admin', perm: 'support:manage', title: 'پشتیبانی و پایگاه دانش', desc: 'به تیکت‌های ارجاع‌شده پاسخ دهید و پرسش‌های متداول عمومی را مدیریت کنید.', graphic: 'default' },
       { tab: 'sms_notifications', perm: 'sms:manage', title: 'پیامک، یادآور و اعلان', desc: 'تنظیم درگاه کاوه‌نگار و ملی‌پیامک، الگوهای پترن، یادآور اقساط و اعلان‌های درون‌پنلی.', graphic: 'default' },
@@ -119,7 +119,7 @@ export function getGuideConfig(state) {
   }
 
   return {
-    roleTitle: 'راهنمای درگاه رفاهی رسا',
+    roleTitle: 'راهنمای درگاه رفاهی سازمان',
     roleSummary: 'معرفی سریع نحوه ورود کارکنان، استفاده از اعتبار خرید و دسترسی مدیران.',
     steps: [
       { portal: 'login-employee', title: 'ورود کارکنان', desc: 'با شناسه رسا، کد ملی یا موبایل و دریافت کد یکبار مصرف (OTP) وارد کارتابل شوید.', graphic: 'card' },

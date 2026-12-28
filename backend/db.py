@@ -700,7 +700,7 @@ def _seed_data(conn: sqlite3.Connection, settings: Settings) -> None:
 
         # 10. Financial appendix (page 9 of Word document)
         appendix_rows = [
-            (1, "طراحی و توسعه سامانه رسا", "پنل‌ها، هسته اعتبار، دفتر مرکزی، گزارش‌ها و زیرساخت امنیت", 0, "pending_rfq", "فناوری اطلاعات", "نیاز به تایید محدوده فنی فاز یک", now_iso),
+            (1, "طراحی و توسعه سامانه سازمان", "پنل‌ها، هسته اعتبار، دفتر مرکزی، گزارش‌ها و زیرساخت امنیت", 0, "pending_rfq", "فناوری اطلاعات", "نیاز به تایید محدوده فنی فاز یک", now_iso),
             (2, "اتصال هر تامین‌کننده (API)", "هزینه راه‌اندازی، مستندات، آزمون و پشتیبانی اتصال تارا، دیجی‌پی و نسیبا", 0, "pending_rfq", "فناوری اطلاعات", "برآورد مجزا برای هر آداپتور", now_iso),
             (3, "هزینه ثابت سرویس", "هزینه ماهانه یا سالانه، هزینه هر حساب فعال یا حداقل تعهد", 0, "pending_rfq", "مالی و بازرگانی", "وابسته به تعداد کاربران پایلوت", now_iso),
             (4, "کارمزد تراکنش", "درصد یا مبلغ ثابت به ازای خرید، بازپرداخت یا عملیات خاص", 0, "estimated", "مالی و بازرگانی", "محدوده مرجع: ۱.۲٪ تا ۱.۵٪ در مذاکره اولیه", now_iso),
@@ -750,7 +750,7 @@ def _seed_data(conn: sqlite3.Connection, settings: Settings) -> None:
         write_audit(
             conn,
             actor_id="SYSTEM",
-            actor_name="هسته مرکزی رسا",
+            actor_name="هسته مرکزی سازمان",
             actor_role="system",
             action="bootstrap_schema_and_policies",
             target_type="system",
@@ -778,7 +778,7 @@ def _seed_data(conn: sqlite3.Connection, settings: Settings) -> None:
         write_audit(
             conn,
             actor_id="GATEWAY",
-            actor_name="درگاه API رسا",
+            actor_name="درگاه API سازمان",
             actor_role="system",
             action="duplicate_idempotency_key_blocked",
             target_type="provider_request",

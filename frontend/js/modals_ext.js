@@ -382,7 +382,7 @@ export function buildNewReconModal() {
           <div class="field"><label class="label">شناسه تراکنش</label><input id="nrTx" class="input mono" placeholder="TX-..." /></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label class="label">مبلغ ثبت رسا (تومان)</label><input id="nrRasa" class="input tnum" type="number" min="0" value="0" required /></div>
+          <div class="field"><label class="label">مبلغ ثبت سازمان (تومان)</label><input id="nrRasa" class="input tnum" type="number" min="0" value="0" required /></div>
           <div class="field"><label class="label">مبلغ گزارش تامین‌کننده (تومان)</label><input id="nrProvAmt" class="input tnum" type="number" min="0" value="0" required /></div>
         </div>
         <div class="field"><label class="label">شرح مغایرت</label><textarea id="nrReason" class="textarea" required></textarea></div>

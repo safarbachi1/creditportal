@@ -387,7 +387,7 @@ function renderEmployees(state, perms) {
             <tr>
               <th>نام و واحد</th>
               <th>موبایل / کد ملی</th>
-              <th>شناسه رسا</th>
+              <th>شناسه سازمان</th>
               <th>سقف / مانده</th>
               <th>بدهی</th>
               <th>وضعیت</th>
@@ -627,7 +627,7 @@ function renderReconciliation(state, perms) {
             <button type="button" class="pill ${f === s.id ? 'active' : ''}" data-action="admin-recon-filter" data-status="${s.id}">${s.label}</button>
           `).join('')}
         </div>
-        <span class="text-xs text-muted">تطبیق روزانه دفتر مرکزی رسا با گزارش تامین‌کنندگان</span>
+        <span class="text-xs text-muted">تطبیق روزانه دفتر مرکزی سازمان با گزارش تامین‌کنندگان</span>
       </div>
       <div class="table-wrap">
         <table class="table">
@@ -636,7 +636,7 @@ function renderReconciliation(state, perms) {
               <th>کد / تاریخ</th>
               <th>تامین‌کننده / کارمند</th>
               <th>نوع مغایرت</th>
-              <th>ثبت رسا</th>
+              <th>ثبت سازمان</th>
               <th>گزارش تامین‌کننده</th>
               <th>اختلاف</th>
               <th>وضعیت / علت</th>

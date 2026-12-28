@@ -2,6 +2,7 @@
 // Email Marketing & SMTP, Support/FAQ Admin, Dynamic RBAC Roles & Users, and Reports Center.
 
 import { icon } from './icons.js';
+import { renderReportsBuilder } from './report_builder.js';
 import { badge, escapeHtml, formatDateTimeFa, formatToman, ROLE_LABELS, toFa } from './utils.js';
 
 export function renderSmsNotifications(state) {
@@ -580,57 +581,7 @@ export function renderRbacAdmin(state) {
 }
 
 export function renderReportsCenter(state) {
-  const keys = [
-    { id: 'credit_balances', label: 'مصرف و مانده اعتبار' },
-    { id: 'transactions', label: 'تراکنش‌ها و رهگیری' },
-    { id: 'installments', label: 'اقساط و کسر از حقوق' },
-    { id: 'reconciliations', label: 'مغایرت‌های مالی' },
-    { id: 'communications', label: 'پیامک و ایمیل' },
-    { id: 'support', label: 'تیکت‌های پشتیبانی' },
-    { id: 'audit', label: 'امنیت و ممیزی' },
-  ];
-  const activeKey = state.reportKey || 'credit_balances';
-  const r = state.reportData;
-
-  return `
-    <div class="stack">
-      <div class="card card-pad no-print">
-        <div class="row-between" style="margin-bottom:12px;">
-          <h3 class="card-title">مرکز گزارش‌گیری جامع</h3>
-          <div class="row">
-            <a class="btn btn-sm btn-success" href="/api/v1/admin/reports/${encodeURIComponent(activeKey)}?format=csv">${icon('download', 'icon-sm')} خروجی CSV</a>
-            <button type="button" class="btn btn-sm btn-outline" data-action="print-report">${icon('printer', 'icon-sm')} چاپ / PDF</button>
-          </div>
-        </div>
-        <div class="pills">
-          ${keys.map((k) => `
-            <button type="button" class="pill ${activeKey === k.id ? 'active' : ''}" data-action="select-report" data-key="${k.id}">${k.label}</button>
-          `).join('')}
-        </div>
-      </div>
-
-      ${r ? `
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">${escapeHtml(r.title)}</h3>
-            <span class="badge badge-info tnum">${toFa(r.row_count)} رکورد</span>
-          </div>
-          <div class="table-wrap">
-            <table class="table">
-              <thead>
-                <tr>${(r.columns || []).map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
-              </thead>
-              <tbody class="tnum">
-                ${(r.rows || []).map((row) => `
-                  <tr>${row.map((cell) => `<td class="text-xs">${escapeHtml(cell)}</td>`).join('')}</tr>
-                `).join('') || `<tr><td colspan="${(r.columns || []).length}" class="text-muted" style="text-align:center;padding:24px;">داده‌ای برای نمایش وجود ندارد.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ` : '<div class="card card-pad">در حال بارگذاری گزارش...</div>'}
-    </div>
-  `;
+  return renderReportsBuilder(state);
 }
 
 export function renderOrgChartAdmin(state) {

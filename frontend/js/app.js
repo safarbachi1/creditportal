@@ -28,6 +28,15 @@ import {
   TX_STATE_MAP,
 } from './utils.js';
 import { getAllowedAdminTabs, renderAdminPortal } from './views_admin.js';
+import {
+  computeReportLayout,
+  downloadFilteredCsv,
+  ensureReportConfig,
+  getPaperSpec,
+  pickAutoFitColumns,
+  printReportPages,
+  scalePreviewSheets,
+} from './report_builder.js';
 import { renderEmployeePortal } from './views_employee.js';
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { renderSandbox } from './views_sandbox.js';
@@ -154,6 +163,7 @@ const state = {
 
   reportKey: 'credit_balances',
   reportData: null,
+  reportCfg: null,
 
   sandboxWorkflows: [],
   sandboxTab: 'inquiry',
@@ -248,6 +258,9 @@ function render() {
   renderWidgets();
   if (state.portal === 'admin' && state.adminTab === 'dashboard') {
     renderAdminCharts(state.adminDashboard);
+  }
+  if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
+    requestAnimationFrame(() => scalePreviewSheets());
   }
   if (state.portal === 'admin' && state.adminTab === 'org_chart' && state.orgViewMode === 'tree') {
     requestAnimationFrame(() => {
@@ -981,9 +994,44 @@ document.addEventListener('click', async (ev) => {
       await apiRequest('DELETE', `/api/v1/admin/financial-appendix/${btn.dataset.id}`);
       toast('ردیف حذف شد.'); await loadAdminTab('financial_appendix');
     }
-    // Reports
+    // Reports Builder (A4 / A5)
     else if (a === 'select-report') { state.reportKey = btn.dataset.key; await loadAdminTab('reports'); }
-    else if (a === 'print-report') window.print();
+    else if (a === 'rp-set') {
+      const cfg = ensureReportConfig(state);
+      const { prop, val } = btn.dataset;
+      if (['paper', 'orientation', 'margin', 'density', 'zoom'].includes(prop)) {
+        cfg[prop] = val;
+        render();
+      }
+    } else if (a === 'rp-toggle-sort') {
+      const cfg = ensureReportConfig(state);
+      cfg.sortDir = cfg.sortDir === 'desc' ? 'asc' : 'desc';
+      render();
+    } else if (a === 'rp-cols-all') {
+      const cfg = ensureReportConfig(state);
+      cfg.selectedCols = (state.reportData?.columns || []).map((_, i) => i);
+      render();
+    } else if (a === 'rp-autofit') {
+      if (state.reportData) {
+        const cfg = ensureReportConfig(state);
+        const spec = getPaperSpec(cfg);
+        cfg.selectedCols = pickAutoFitColumns(state.reportData.columns || [], spec, cfg.showRowNo);
+        cfg.density = 'auto';
+        toast(`ستون‌ها برای چاپ تمیز در ${spec.label} تنظیم شدند.`);
+        render();
+      }
+    } else if (a === 'rp-export-csv') {
+      if (state.reportData) {
+        const layout = computeReportLayout(state.reportData, ensureReportConfig(state), state.todayData);
+        downloadFilteredCsv(layout);
+        toast('خروجی CSV گزارش دریافت شد.');
+      }
+    } else if (a === 'print-report') {
+      if (state.reportData) {
+        const layout = computeReportLayout(state.reportData, ensureReportConfig(state), state.todayData);
+        await printReportPages(layout);
+      }
+    }
     // SMS & Reminders & Notifications Admin
     else if (a === 'sms-subtab') { state.smsSubTab = btn.dataset.sub; render(); }
     else if (a === 'open-sms-tpl-modal') openModalObj(buildSmsTplModal(null));
@@ -1475,6 +1523,58 @@ document.addEventListener('submit', async (ev) => {
     }
   } catch (e) {
     toast(e.message || 'خطا در ثبت اطلاعات', 'error');
+  }
+});
+
+window.addEventListener('resize', () => {
+  if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
+    scalePreviewSheets();
+  }
+});
+
+let rpInputTimer = null;
+document.addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (!(el instanceof HTMLInputElement) || !el.dataset.rpInput || !state.reportData) return;
+  const key = el.dataset.rpInput;
+  const val = el.value;
+  const pos = el.selectionStart;
+  const cfg = ensureReportConfig(state);
+  cfg[key] = val;
+  if (rpInputTimer) clearTimeout(rpInputTimer);
+  rpInputTimer = setTimeout(() => {
+    render();
+    const next = document.querySelector(`[data-rp-input="${key}"]`);
+    if (next) {
+      next.focus();
+      try { if (typeof pos === 'number') next.setSelectionRange(pos, pos); } catch { /* ignore */ }
+    }
+  }, 160);
+});
+
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (!(el instanceof HTMLElement) || !state.reportData) return;
+  const cfg = ensureReportConfig(state);
+  if (el.dataset.rpSelect === 'sortCol') {
+    cfg.sortCol = Number(el.value);
+    render();
+  } else if (el.dataset.rpToggle) {
+    cfg[el.dataset.rpToggle] = Boolean(el.checked);
+    render();
+  } else if (el.dataset.rpCol !== undefined) {
+    const colIdx = Number(el.dataset.rpCol);
+    const totalCols = (state.reportData.columns || []).length;
+    const set = new Set(Array.isArray(cfg.selectedCols) ? cfg.selectedCols : Array.from({ length: totalCols }, (_, i) => i));
+    if (el.checked) set.add(colIdx);
+    else if (set.size > 1) set.delete(colIdx);
+    else {
+      el.checked = true;
+      toast('حداقل یک ستون باید در گزارش انتخاب شده باشد.', 'warning');
+      return;
+    }
+    cfg.selectedCols = [...set].sort((a, b) => a - b);
+    render();
   }
 });
 

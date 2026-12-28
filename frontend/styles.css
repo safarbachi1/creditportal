@@ -61,6 +61,7 @@ html[data-theme="light"] {
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 22px;
+  --sidebar-w: 242px;
   --shadow-xs: 0 1px 3px rgba(15, 23, 42, 0.04);
   --shadow-sm: 0 4px 14px rgba(15, 118, 110, 0.07);
   --shadow-md: 0 12px 28px rgba(15, 23, 42, 0.09);
@@ -1066,7 +1067,7 @@ html[data-theme="dark"] .step-flow-3 { animation-name: stepStageDark3; }
   flex: 1; display: flex; min-height: 0; width: 100%; max-width: none; margin: 0;
 }
 .sidebar {
-  width: 242px; flex-shrink: 0;
+  width: var(--sidebar-w); flex-shrink: 0;
   display: flex; flex-direction: column; justify-content: space-between;
   padding: 9px 9px 10px; gap: 8px;
   position: sticky; top: 58px; height: calc(100vh - 58px);
@@ -1448,8 +1449,8 @@ html[data-theme="dark"] .sb-meta-box { border-color: rgba(148, 163, 184, 0.12); 
 .fab-right { right: 16px; }
 .fab-left { left: 16px; }
 @media (min-width: 901px) {
-  .fab-right.fab-in-workspace { right: 279px; bottom: 22px; }
-  .float-panel-right.fab-in-workspace { right: 344px; bottom: 22px; }
+  .fab-right.fab-in-workspace { right: calc(var(--sidebar-w) + 10px); bottom: 20px; }
+  .float-panel-right.fab-in-workspace { right: calc(var(--sidebar-w) + 74px); bottom: 20px; }
 }
 body.sidebar-mobile-open .fab-stack,
 body.sidebar-mobile-open .float-panel { display: none !important; }

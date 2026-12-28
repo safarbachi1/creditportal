@@ -244,13 +244,50 @@ CREATE INDEX IF NOT EXISTS idx_tickets_status ON support_tickets(status, updated
 """
 
 
-def apply_extended_schema_and_seed(conn: sqlite3.Connection) -> None:
+def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes | None = None) -> None:
+    from .security import encrypt_totp_secret
+
     conn.executescript(EXTENDED_SCHEMA_SQL)
 
-    # Ensure employees.archived_at column exists for safe soft-deletion.
-    cols = {r["name"] for r in conn.execute("PRAGMA table_info(employees)").fetchall()}
-    if "archived_at" not in cols:
+    # Ensure employees columns exist for safe soft-deletion & per-user Google Authenticator MFA.
+    emp_cols = {r["name"] for r in conn.execute("PRAGMA table_info(employees)").fetchall()}
+    if "archived_at" not in emp_cols:
         conn.execute("ALTER TABLE employees ADD COLUMN archived_at TEXT")
+    if "totp_enabled" not in emp_cols:
+        conn.execute("ALTER TABLE employees ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0")
+    if "totp_secret_enc" not in emp_cols:
+        conn.execute("ALTER TABLE employees ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT ''")
+    if "totp_updated_at" not in emp_cols:
+        conn.execute("ALTER TABLE employees ADD COLUMN totp_updated_at TEXT")
+
+    # Ensure admin_users encrypted TOTP columns exist and migrate any plaintext secrets.
+    adm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(admin_users)").fetchall()}
+    if "totp_enabled" not in adm_cols:
+        conn.execute("ALTER TABLE admin_users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 1")
+    if "totp_secret_enc" not in adm_cols:
+        conn.execute("ALTER TABLE admin_users ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT ''")
+    if "totp_updated_at" not in adm_cols:
+        conn.execute("ALTER TABLE admin_users ADD COLUMN totp_updated_at TEXT")
+
+    # Ensure otp_challenges supports multi-step SMS -> TOTP MFA and 60s SMS fallback.
+    ch_cols = {r["name"] for r in conn.execute("PRAGMA table_info(otp_challenges)").fetchall()}
+    if "mfa_stage" not in ch_cols:
+        conn.execute("ALTER TABLE otp_challenges ADD COLUMN mfa_stage TEXT NOT NULL DEFAULT 'sms'")
+    if "sms_verified_at" not in ch_cols:
+        conn.execute("ALTER TABLE otp_challenges ADD COLUMN sms_verified_at TEXT")
+
+    if master_key:
+        now_mig = datetime.now(timezone.utc).isoformat()
+        legacy_admins = conn.execute(
+            "SELECT id, totp_secret FROM admin_users WHERE (totp_secret_enc = '' OR totp_secret_enc IS NULL) AND totp_secret != ''"
+        ).fetchall()
+        for row in legacy_admins:
+            enc = encrypt_totp_secret(master_key, row["totp_secret"])
+            conn.execute(
+                "UPDATE admin_users SET totp_secret_enc = ?, totp_secret = '', totp_updated_at = ? WHERE id = ?",
+                (enc, now_mig, row["id"]),
+            )
+        conn.commit()
 
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()

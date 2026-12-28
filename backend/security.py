@@ -10,6 +10,7 @@ import re
 import secrets
 import struct
 import time
+from urllib.parse import quote
 from typing import Any
 
 # Password hashing parameters for scrypt (OWASP memory-hard baseline).
@@ -199,6 +200,27 @@ def generate_provider_alias(prefix: str) -> str:
     clean_prefix = re.sub(r"[^A-Z0-9]", "", prefix.upper())[:4] or "PRV"
     seg = lambda: "".join(secrets.choice(alphabet) for _ in range(4))
     return f"{clean_prefix}-{seg()}-{seg()}-{seg()}"
+
+
+def generate_totp_secret() -> str:
+    """Generate a cryptographically random 160-bit Base32 TOTP secret."""
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+
+def build_otpauth_uri(secret_b32: str, account_label: str, issuer: str = "Rasa Credit") -> str:
+    """Build RFC 6238 otpauth:// URI compatible with Google Authenticator."""
+    label = quote(f"{issuer}:{account_label}", safe="")
+    return f"otpauth://totp/{label}?secret={secret_b32}&issuer={quote(issuer, safe='')}&algorithm=SHA1&digits=6&period=30"
+
+
+def encrypt_totp_secret(master_key: bytes, secret_b32: str) -> str:
+    return encrypt_field(master_key, secret_b32, "totp")
+
+
+def decrypt_totp_secret(master_key: bytes, enc_value: str | None, legacy_plain: str | None = None) -> str:
+    if enc_value:
+        return decrypt_field(master_key, enc_value, "totp")
+    return legacy_plain or ""
 
 
 def generate_totp(secret_b32: str, interval: int = 30, digits: int = 6, for_time: int | None = None) -> str:

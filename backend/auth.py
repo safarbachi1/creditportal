@@ -12,6 +12,7 @@ from .audit import write_audit
 from .config import ROLE_PERMISSIONS, Settings
 from .security import (
     blind_index,
+    decrypt_totp_secret,
     generate_opaque_token,
     generate_otp_code,
     hash_token,
@@ -268,10 +269,52 @@ def request_employee_otp(
         "challenge_id": challenge_id,
         "masked_mobile": emp["mobile_masked"],
         "expires_in_seconds": settings.otp_ttl_seconds,
+        "totp_enabled": bool(emp["totp_enabled"]) if "totp_enabled" in emp.keys() else False,
+        "totp_fallback_after_seconds": 60,
     }
     if settings.env in {"development", "test"}:
         payload["dev_otp_code"] = otp_code
     return payload
+
+
+def _finalize_employee_login(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    emp: sqlite3.Row,
+    challenge_id: str,
+    ip_address: str,
+    user_agent: str,
+    request_id: str,
+    action: str = "employee_login_success",
+) -> tuple[dict[str, Any], str, str]:
+    conn.execute("UPDATE otp_challenges SET consumed = 1, mfa_stage = 'done' WHERE id = ?", (challenge_id,))
+    conn.execute("UPDATE employees SET failed_attempts = 0, locked_until = NULL WHERE id = ?", (emp["id"],))
+    session_id, raw_token, csrf_token = create_session(
+        conn, settings,
+        principal_type="employee",
+        principal_id=emp["id"],
+        role="employee",
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    write_audit(
+        conn, actor_id=emp["id"], actor_name=emp["full_name"], actor_role="employee",
+        action=action, target_type="session", target_id=session_id,
+        outcome="success", level="info", ip_address=ip_address, request_id=request_id,
+    )
+    user_info = {
+        "id": emp["id"],
+        "full_name": emp["full_name"],
+        "role": "employee",
+        "department": emp["department"],
+        "job_title": emp["job_title"],
+        "status": emp["status"],
+        "rasa_id": emp["rasa_id"] or "",
+        "principal_type": "employee",
+        "totp_enabled": bool(emp["totp_enabled"]) if "totp_enabled" in emp.keys() else False,
+        "csrf_token": csrf_token,
+    }
+    return user_info, raw_token, csrf_token
 
 
 def verify_employee_otp(
@@ -282,7 +325,7 @@ def verify_employee_otp(
     ip_address: str,
     user_agent: str,
     request_id: str,
-) -> tuple[dict[str, Any], str, str]:
+) -> tuple[dict[str, Any], str | None, str | None]:
     row = conn.execute("SELECT * FROM otp_challenges WHERE id = ?", (challenge_id,)).fetchone()
     if not row or row["consumed"] == 1:
         raise AuthError("کد یکبار مصرف نامعتبر یا مصرف‌شده است.", 401, "INVALID_OTP")
@@ -323,33 +366,104 @@ def verify_employee_otp(
         )
         raise AuthError("کد یکبار مصرف اشتباه است.", 401, "INVALID_OTP")
 
-    conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
-    conn.execute("UPDATE employees SET failed_attempts = 0, locked_until = NULL WHERE id = ?", (emp["id"],))
+    totp_enabled = bool(emp["totp_enabled"]) if "totp_enabled" in emp.keys() else False
+    totp_secret = decrypt_totp_secret(settings.master_key, emp["totp_secret_enc"] if "totp_secret_enc" in emp.keys() else "")
+    if totp_enabled and totp_secret:
+        # Step up to Google Authenticator verification instead of issuing session immediately.
+        conn.execute(
+            "UPDATE otp_challenges SET mfa_stage = 'totp', sms_verified_at = ?, attempts = 0 WHERE id = ?",
+            (_utc_now().isoformat(), challenge_id),
+        )
+        write_audit(
+            conn, actor_id=emp["id"], actor_name=emp["full_name"], actor_role="employee",
+            action="employee_otp_verified_awaiting_totp", target_type="auth_challenge", target_id=challenge_id,
+            outcome="success", level="info", ip_address=ip_address, request_id=request_id,
+        )
+        return {
+            "require_totp": True,
+            "challenge_id": challenge_id,
+            "masked_mobile": emp["mobile_masked"],
+            "full_name": emp["full_name"],
+        }, None, None
 
-    session_id, raw_token, csrf_token = create_session(
-        conn, settings,
-        principal_type="employee",
-        principal_id=emp["id"],
-        role="employee",
-        ip_address=ip_address,
-        user_agent=user_agent,
+    return _finalize_employee_login(conn, settings, emp, challenge_id, ip_address, user_agent, request_id)
+
+
+def verify_employee_totp(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    challenge_id: str,
+    totp_code: str,
+    fallback_mode: bool,
+    ip_address: str,
+    user_agent: str,
+    request_id: str,
+) -> tuple[dict[str, Any], str, str]:
+    row = conn.execute("SELECT * FROM otp_challenges WHERE id = ?", (challenge_id,)).fetchone()
+    if not row or row["consumed"] == 1:
+        raise AuthError("نشست تایید منقضی یا مصرف شده است.", 401, "INVALID_CHALLENGE")
+
+    emp = conn.execute("SELECT * FROM employees WHERE id = ?", (row["employee_id"],)).fetchone()
+    if not emp or emp["status"] in {"pending", "exited"}:
+        raise AuthError("حساب کارمند مجاز به ورود نیست.", 403, "ACCOUNT_INELIGIBLE")
+
+    if _is_locked(emp["locked_until"]):
+        raise AuthError("حساب موقتاً قفل شده است.", 429, "ACCOUNT_LOCKED")
+
+    totp_enabled = bool(emp["totp_enabled"]) if "totp_enabled" in emp.keys() else False
+    totp_secret = decrypt_totp_secret(settings.master_key, emp["totp_secret_enc"] if "totp_secret_enc" in emp.keys() else "")
+    if not totp_enabled or not totp_secret:
+        raise AuthError("Google Authenticator برای این حساب فعال نیست.", 400, "TOTP_NOT_ENABLED")
+
+    # Enforce 60-second waiting period server-side for SMS-less fallback login.
+    stage = row["mfa_stage"] if "mfa_stage" in row.keys() else "sms"
+    is_fallback = False
+    if stage == "sms":
+        if not fallback_mode:
+            raise AuthError("ابتدا کد پیامکی را تایید کنید.", 400, "SMS_REQUIRED_FIRST")
+        elapsed = (_utc_now() - datetime.fromisoformat(row["created_at"])).total_seconds()
+        if elapsed < 60:
+            remaining = max(1, int(60 - elapsed))
+            raise AuthError(
+                f"امکان ورود جایگزین با Google Authenticator پس از {remaining} ثانیه دیگر فعال می‌شود.",
+                429,
+                "FALLBACK_TOO_EARLY",
+            )
+        # Allow slightly longer window for SMS-less fallback (5 minutes from challenge creation)
+        if elapsed > 300:
+            conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
+            raise AuthError("مهلت ورود به پایان رسیده است؛ مجدداً درخواست دهید.", 401, "CHALLENGE_EXPIRED")
+        is_fallback = True
+    elif stage != "totp":
+        raise AuthError("وضعیت چالش تایید نامعتبر است.", 400, "INVALID_STAGE")
+
+    if not verify_totp(totp_secret, normalize_digits(totp_code)):
+        new_attempts = row["attempts"] + 1
+        consumed = 1 if new_attempts >= settings.otp_max_attempts else 0
+        conn.execute(
+            "UPDATE otp_challenges SET attempts = ?, consumed = ? WHERE id = ?",
+            (new_attempts, consumed, challenge_id),
+        )
+        emp_failures = emp["failed_attempts"] + 1
+        locked_until = None
+        if emp_failures >= settings.login_max_failures:
+            locked_until = (_utc_now() + timedelta(seconds=settings.lockout_seconds)).isoformat()
+        conn.execute(
+            "UPDATE employees SET failed_attempts = ?, locked_until = ? WHERE id = ?",
+            (emp_failures, locked_until, emp["id"]),
+        )
+        write_audit(
+            conn, actor_id=emp["id"], actor_name=emp["full_name"], actor_role="employee",
+            action="employee_totp_failed", target_type="auth_challenge", target_id=challenge_id,
+            outcome="failed", level="security", ip_address=ip_address, request_id=request_id,
+            metadata={"attempt": new_attempts, "fallback": is_fallback, "locked": locked_until is not None},
+        )
+        raise AuthError("کد Google Authenticator نامعتبر است.", 401, "INVALID_MFA")
+
+    return _finalize_employee_login(
+        conn, settings, emp, challenge_id, ip_address, user_agent, request_id,
+        action="employee_login_totp_fallback" if is_fallback else "employee_login_mfa_success",
     )
-    write_audit(
-        conn, actor_id=emp["id"], actor_name=emp["full_name"], actor_role="employee",
-        action="employee_login_success", target_type="session", target_id=session_id,
-        outcome="success", level="info", ip_address=ip_address, request_id=request_id,
-    )
-    user_info = {
-        "id": emp["id"],
-        "full_name": emp["full_name"],
-        "role": "employee",
-        "department": emp["department"],
-        "job_title": emp["job_title"],
-        "status": emp["status"],
-        "principal_type": "employee",
-        "csrf_token": csrf_token,
-    }
-    return user_info, raw_token, csrf_token
 
 
 def login_admin(
@@ -376,7 +490,13 @@ def login_admin(
         raise AuthError("حساب کاربری به دلیل تلاش‌های ناموفق موقتاً قفل شده است.", 429, "ACCOUNT_LOCKED")
 
     pwd_ok = verify_password(password, user["password_hash"])
-    totp_ok = verify_totp(user["totp_secret"], normalize_digits(totp_code))
+    totp_enabled = bool(user["totp_enabled"]) if "totp_enabled" in user.keys() else True
+    totp_secret = decrypt_totp_secret(
+        settings.master_key,
+        user["totp_secret_enc"] if "totp_secret_enc" in user.keys() else "",
+        user["totp_secret"],
+    )
+    totp_ok = (not totp_enabled) or verify_totp(totp_secret, normalize_digits(totp_code))
 
     if not pwd_ok or not totp_ok:
         failures = user["failed_attempts"] + 1

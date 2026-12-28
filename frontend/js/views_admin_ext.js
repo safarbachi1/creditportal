@@ -553,7 +553,7 @@ export function renderRbacAdmin(state) {
           </div>
           <div class="table-wrap">
             <table class="table">
-              <thead><tr><th>نام</th><th>ایمیل</th><th>نقش</th><th>واحد</th><th>وضعیت</th><th>ورود ناموفق</th><th>عملیات</th></tr></thead>
+              <thead><tr><th>نام</th><th>ایمیل</th><th>نقش</th><th>واحد</th><th>Google Auth</th><th>وضعیت</th><th>ورود ناموفق</th><th>عملیات</th></tr></thead>
               <tbody class="tnum">
                 ${users.map((u) => `
                   <tr>
@@ -561,10 +561,12 @@ export function renderRbacAdmin(state) {
                     <td class="mono text-xs">${escapeHtml(u.email)}</td>
                     <td>${badge(ROLE_LABELS[u.role] || u.role, 'badge-primary')}</td>
                     <td class="text-xs">${escapeHtml(u.department)}</td>
+                    <td>${badge(u.totp_enabled ? 'فعال' : 'غیرفعال', u.totp_enabled ? 'badge-success' : 'badge-neutral')}</td>
                     <td>${badge(u.is_active ? 'فعال' : 'غیرفعال', u.is_active ? 'badge-success' : 'badge-danger')}</td>
                     <td>${toFa(u.failed_attempts || 0)}</td>
                     <td>
                       <div class="table-actions">
+                        <button type="button" class="btn btn-sm ${u.totp_enabled ? 'btn-soft-primary' : 'btn-outline'}" data-action="open-admin-totp-modal" data-id="${escapeHtml(u.id)}" title="مدیریت Google Authenticator">${icon('shield', 'icon-sm')} دوعاملی</button>
                         <button type="button" class="btn btn-sm btn-outline" data-action="unlock-admin-user" data-id="${escapeHtml(u.id)}">رفع قفل</button>
                         <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-admin-user" data-id="${escapeHtml(u.id)}">${icon('trash', 'icon-sm')}</button>
                       </div>

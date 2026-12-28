@@ -364,6 +364,21 @@ export function renderEmployeeLogin(state) {
               <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">دریافت کد ورود ${icon('arrowLeft', 'icon-sm')}</button>
               <button type="button" class="btn btn-outline btn-full" data-action="emp-sso-login" data-emp-id="EMP-1001">ورود یکپارچه سازمانی</button>
             </form>
+          ` : step === 3 ? `
+            <form id="empTotpVerifyForm" class="stack-sm">
+              <div class="mfa-step-banner">
+                ${icon('shield', 'icon-sm')}
+                <span>${state.empLogin.fallbackMode ? 'ورود جایگزین بدون پیامک — کد Google Authenticator را وارد کنید.' : 'کد پیامکی تایید شد. لطفاً کد ۶ رقمی Google Authenticator را وارد کنید.'}</span>
+              </div>
+              <div class="field">
+                <div class="row-between">
+                  <label class="label" for="empTotpCode">کد ۶ رقمی Google Authenticator</label>
+                  <button type="button" class="btn btn-sm btn-outline" data-action="emp-otp-back">بازگشت</button>
+                </div>
+                <input id="empTotpCode" class="input mono" style="text-align:center;font-size:18px;letter-spacing:0.35em;" type="text" inputmode="numeric" maxlength="6" placeholder="••••••" required />
+              </div>
+              <button type="submit" class="btn btn-success btn-full btn-lg">تایید نهایی و ورود</button>
+            </form>
           ` : `
             <form id="empOtpVerifyForm" class="stack-sm">
               <div class="field">
@@ -371,10 +386,21 @@ export function renderEmployeeLogin(state) {
                   <label class="label" for="empOtpCode">کد تایید (${escapeHtml(state.empLogin.maskedMobile)})</label>
                   <button type="button" class="btn btn-sm btn-outline" data-action="emp-otp-back">تغییر</button>
                 </div>
-                <input id="empOtpCode" class="input mono" style="text-align:center;font-size:18px;letter-spacing:0.35em;" type="text" maxlength="6" value="${escapeHtml(state.empLogin.devOtp || '')}" required />
+                <input id="empOtpCode" class="input mono" style="text-align:center;font-size:18px;letter-spacing:0.35em;" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(state.empLogin.devOtp || '')}" required />
               </div>
               ${state.empLogin.devOtp ? `<div class="text-xs text-muted mono" style="text-align:center;">${escapeHtml(state.empLogin.devOtp)}</div>` : ''}
-              <button type="submit" class="btn btn-success btn-full btn-lg">تایید و ورود</button>
+              <button type="submit" class="btn btn-success btn-full btn-lg">تایید کد پیامکی</button>
+              ${state.empLogin.totpEnabled ? `
+                <div id="empFallbackBox" class="mfa-fallback-box">
+                  ${state.empLogin.fallbackLeft > 0 ? `
+                    <div class="text-xs text-muted tnum">در صورت عدم دریافت پیامک، ورود با Google Authenticator تا <strong id="empFallbackTimer">${state.empLogin.fallbackLeft}</strong> ثانیه دیگر فعال می‌شود.</div>
+                  ` : `
+                    <button type="button" class="btn btn-sm btn-soft-primary btn-full" data-action="emp-totp-fallback">
+                      ${icon('shield', 'icon-sm')} پیامک دریافت نشد؟ ورود با Google Authenticator
+                    </button>
+                  `}
+                </div>
+              ` : ''}
             </form>
           `}
 
@@ -456,8 +482,13 @@ export function renderAdminLogin(state) {
             <form id="adminLoginForm" class="stack-sm">
               <div class="field"><label class="label" for="adminEmail">ایمیل سازمانی</label><input id="adminEmail" class="input mono" type="email" value="${escapeHtml(state.adminLogin.email || picked.email || '')}" required /></div>
               <div class="field"><label class="label" for="adminPassword">رمز عبور</label><input id="adminPassword" class="input ltr" type="password" value="${escapeHtml(state.adminLogin.password || picked.dev_password || '')}" required /></div>
-              <div class="field"><label class="label" for="adminTotp">کد تایید دوعاملی</label><input id="adminTotp" class="input mono" style="text-align:center;font-size:17px;letter-spacing:0.3em;" maxlength="6" type="text" value="${escapeHtml(state.adminLogin.totp || picked.dev_totp || '')}" required /></div>
-              ${picked.dev_totp ? `<div class="text-xs text-muted mono" style="text-align:center;">${escapeHtml(picked.dev_totp)}</div>` : ''}
+              ${picked.totp_enabled === false ? `
+                <div class="text-xs text-muted" style="text-align:center;">Google Authenticator برای این حساب غیرفعال است.</div>
+                <input id="adminTotp" type="hidden" value="" />
+              ` : `
+                <div class="field"><label class="label" for="adminTotp">کد ۶ رقمی Google Authenticator</label><input id="adminTotp" class="input mono" style="text-align:center;font-size:17px;letter-spacing:0.3em;" maxlength="6" inputmode="numeric" type="text" value="${escapeHtml(state.adminLogin.totp || picked.dev_totp || '')}" required /></div>
+                ${picked.dev_totp ? `<div class="text-xs text-muted mono" style="text-align:center;">${escapeHtml(picked.dev_totp)}</div>` : ''}
+              `}
               <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">ورود به پنل مدیریت</button>
             </form>
           `}

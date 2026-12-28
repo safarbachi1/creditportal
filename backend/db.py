@@ -346,7 +346,7 @@ def init_db(settings: Settings) -> None:
         seeded = conn.execute("SELECT COUNT(*) AS c FROM admin_users").fetchone()["c"]
         if seeded == 0:
             _seed_data(conn, settings)
-        apply_extended_schema_and_seed(conn)
+        apply_extended_schema_and_seed(conn, settings.master_key)
     finally:
         conn.close()
 

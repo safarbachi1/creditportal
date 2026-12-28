@@ -22,16 +22,22 @@ from .db import atomic
 from .jalali import JALALI_MONTHS, find_nearest_event, tehran_today_info
 from .ledger import LedgerError
 from .openapi import build_openapi_spec
+from .qr import render_qr_svg
 from .security import (
     EMAIL_RE,
     MOBILE_RE,
     NATIONAL_ID_RE,
     URL_RE,
     blind_index,
+    build_otpauth_uri,
     csv_safe_cell,
     decrypt_field,
+    decrypt_totp_secret,
     encrypt_field,
+    encrypt_totp_secret,
     generate_provider_alias,
+    generate_totp,
+    generate_totp_secret,
     hash_password,
     hash_token,
     mask_mobile,
@@ -1097,23 +1103,105 @@ def handle_extended_route(
     if m_emp_rw and method == "DELETE":
         require_permission(principal, "employees:delete")
         emp_id = m_emp_rw.group(1)
+        hard = (query.get("mode", ["archive"])[0] or "archive").lower() == "hard"
         with atomic(conn):
             emp = conn.execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone()
             if not emp:
                 raise LedgerError("کارمند یافت نشد.", 404, "EMPLOYEE_NOT_FOUND")
             if emp["debt_toman"] > 0:
-                raise LedgerError("حذف/بایگانی کارمند دارای بدهی تسویه‌نشده مجاز نیست.", 409, "EMPLOYEE_HAS_DEBT")
+                raise LedgerError("حذف کارمند دارای بدهی تسویه‌نشده مجاز نیست.", 409, "EMPLOYEE_HAS_DEBT")
             used_sum = conn.execute("SELECT COALESCE(SUM(used_toman + reserved_toman), 0) AS s FROM employee_provider_shares WHERE employee_id = ?", (emp_id,)).fetchone()["s"]
             if used_sum > 0:
                 raise LedgerError("کارمند دارای اعتبار مصرف‌شده یا رزروشده است.", 409, "EMPLOYEE_HAS_COMMITTED_CREDIT")
-            conn.execute("UPDATE employees SET status='exited', archived_at=?, updated_at=? WHERE id=?", (_now_iso(), _now_iso(), emp_id))
             revoke_all_principal_sessions(conn, "employee", emp_id)
+            if hard:
+                tx_cnt = conn.execute("SELECT COUNT(*) AS c FROM transactions WHERE employee_id = ?", (emp_id,)).fetchone()["c"]
+                led_cnt = conn.execute("SELECT COUNT(*) AS c FROM credit_ledger WHERE employee_id = ?", (emp_id,)).fetchone()["c"]
+                if tx_cnt > 0 or led_cnt > 0:
+                    raise LedgerError(
+                        "این کارمند دارای سابقه مالی در دفتر مرکزی است و فقط امکان بایگانی ایمن دارد.",
+                        409,
+                        "EMPLOYEE_HAS_FINANCIAL_HISTORY",
+                    )
+                conn.execute("DELETE FROM otp_challenges WHERE employee_id = ?", (emp_id,))
+                conn.execute("DELETE FROM employee_provider_shares WHERE employee_id = ?", (emp_id,))
+                conn.execute("DELETE FROM employees WHERE id = ?", (emp_id,))
+                write_audit(
+                    conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                    actor_role=principal.role, action="employee_hard_deleted", target_type="employee",
+                    target_id=emp_id, outcome="success", level="security", ip_address=ip, request_id=rid,
+                )
+                send_json(200, {"deleted": True, "mode": "hard", "id": emp_id})
+                return True
+            conn.execute("UPDATE employees SET status='exited', archived_at=?, updated_at=? WHERE id=?", (_now_iso(), _now_iso(), emp_id))
             write_audit(
                 conn, actor_id=principal.principal_id, actor_name=principal.display_name,
                 actor_role=principal.role, action="employee_archived", target_type="employee",
                 target_id=emp_id, outcome="success", level="warning", ip_address=ip, request_id=rid,
             )
-        send_json(200, {"archived": True, "id": emp_id})
+        send_json(200, {"archived": True, "deleted": True, "mode": "archive", "id": emp_id})
+        return True
+
+    m_emp_totp = re.fullmatch(r"/api/v1/admin/employees/([A-Za-z0-9\-]+)/totp", path)
+    if m_emp_totp and method == "GET":
+        require_permission(principal, "employees:edit")
+        emp_id = m_emp_totp.group(1)
+        emp = conn.execute("SELECT id, full_name, rasa_id, totp_enabled, totp_secret_enc, totp_updated_at FROM employees WHERE id = ?", (emp_id,)).fetchone()
+        if not emp:
+            raise LedgerError("کارمند یافت نشد.", 404, "EMPLOYEE_NOT_FOUND")
+        enabled = bool(emp["totp_enabled"]) and bool(emp["totp_secret_enc"])
+        payload: dict[str, Any] = {
+            "employee_id": emp["id"],
+            "full_name": emp["full_name"],
+            "totp_enabled": enabled,
+            "totp_updated_at": emp["totp_updated_at"],
+        }
+        send_json(200, payload)
+        return True
+
+    if m_emp_totp and method == "POST":
+        require_permission(principal, "employees:edit")
+        emp_id = m_emp_totp.group(1)
+        body, _ = read_json()
+        reject_unknown_keys(body, frozenset({"action"}))
+        op = require_str(body, "action", 4, 16).lower()
+        if op not in {"enable", "reset", "disable"}:
+            raise ValueError("عملیات نامعتبر است.")
+        with atomic(conn):
+            emp = conn.execute("SELECT id, full_name, rasa_id, totp_enabled, totp_secret_enc FROM employees WHERE id = ?", (emp_id,)).fetchone()
+            if not emp:
+                raise LedgerError("کارمند یافت نشد.", 404, "EMPLOYEE_NOT_FOUND")
+            now_s = _now_iso()
+            if op == "disable":
+                conn.execute("UPDATE employees SET totp_enabled=0, totp_secret_enc='', totp_updated_at=?, updated_at=? WHERE id=?", (now_s, now_s, emp_id))
+                write_audit(
+                    conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                    actor_role=principal.role, action="employee_totp_disabled", target_type="employee",
+                    target_id=emp_id, outcome="success", level="security", ip_address=ip, request_id=rid,
+                )
+                send_json(200, {"employee_id": emp_id, "totp_enabled": False})
+                return True
+            secret = generate_totp_secret()
+            enc = encrypt_totp_secret(settings.master_key, secret)
+            conn.execute("UPDATE employees SET totp_enabled=1, totp_secret_enc=?, totp_updated_at=?, updated_at=? WHERE id=?", (enc, now_s, now_s, emp_id))
+            write_audit(
+                conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                actor_role=principal.role, action=f"employee_totp_{op}", target_type="employee",
+                target_id=emp_id, outcome="success", level="security", ip_address=ip, request_id=rid,
+            )
+            label = emp["rasa_id"] or emp["id"]
+            uri = build_otpauth_uri(secret, label, "Rasa Credit")
+            out: dict[str, Any] = {
+                "employee_id": emp_id,
+                "full_name": emp["full_name"],
+                "totp_enabled": True,
+                "secret_b32": secret,
+                "otpauth_uri": uri,
+                "qr_svg": render_qr_svg(uri),
+            }
+            if settings.env in {"development", "test"}:
+                out["dev_current_code"] = generate_totp(secret)
+            send_json(200, out)
         return True
 
     if method == "POST" and path == "/api/v1/admin/policies":
@@ -1856,11 +1944,11 @@ def handle_extended_route(
     if method == "GET" and path == "/api/v1/admin/roles":
         require_permission(principal, "roles:manage")
         roles = conn.execute("SELECT * FROM roles ORDER BY is_system DESC, id ASC").fetchall()
-        users = conn.execute("SELECT id, email, full_name, role, department, is_active, failed_attempts, locked_until, last_login_at FROM admin_users ORDER BY id ASC").fetchall()
+        users = conn.execute("SELECT id, email, full_name, role, department, is_active, totp_enabled, failed_attempts, locked_until, last_login_at FROM admin_users ORDER BY id ASC").fetchall()
         send_json(200, {
             "roles": [{**dict(r), "permissions": json.loads(r["permissions_json"]), "is_system": bool(r["is_system"])} for r in roles],
             "permission_catalog": PERMISSION_CATALOG,
-            "users": [{**dict(u), "is_active": bool(u["is_active"])} for u in users],
+            "users": [{**dict(u), "is_active": bool(u["is_active"]), "totp_enabled": bool(u["totp_enabled"])} for u in users],
         })
         return True
 
@@ -1940,12 +2028,64 @@ def handle_extended_route(
         dept = require_str(body, "department", 2, 60)
         pwd = require_str(body, "password", 10, 128)
         aid = f"ADM-{uuid.uuid4().hex[:6].upper()}"
-        totp_sec = "JBSWY3DPEHPK3PXP"
+        totp_sec = generate_totp_secret()
+        totp_enc = encrypt_totp_secret(settings.master_key, totp_sec)
+        now_s = _now_iso()
         conn.execute(
-            "INSERT INTO admin_users (id, email, full_name, role, department, password_hash, totp_secret, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
-            (aid, email, name, role, dept, hash_password(pwd), totp_sec, _now_iso()),
+            "INSERT INTO admin_users (id, email, full_name, role, department, password_hash, totp_secret, totp_secret_enc, totp_enabled, totp_updated_at, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, 1, ?, 1, ?)",
+            (aid, email, name, role, dept, hash_password(pwd), totp_enc, now_s, now_s),
         )
-        send_json(201, {"id": aid, "email": email, "role": role})
+        uri = build_otpauth_uri(totp_sec, email, "Rasa Credit")
+        write_audit(
+            conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+            actor_role=principal.role, action="admin_user_created", target_type="admin_user",
+            target_id=aid, outcome="success", level="security", ip_address=ip, request_id=rid,
+        )
+        send_json(201, {
+            "id": aid, "email": email, "role": role,
+            "totp_enabled": True, "secret_b32": totp_sec, "otpauth_uri": uri, "qr_svg": render_qr_svg(uri),
+        })
+        return True
+
+    m_au_totp = re.fullmatch(r"/api/v1/admin/users/([A-Za-z0-9\-]+)/totp", path)
+    if m_au_totp and method == "POST":
+        require_permission(principal, "roles:manage")
+        uid = m_au_totp.group(1)
+        body, _ = read_json()
+        reject_unknown_keys(body, frozenset({"action"}))
+        op = require_str(body, "action", 4, 16).lower()
+        if op not in {"enable", "reset", "disable"}:
+            raise ValueError("عملیات نامعتبر است.")
+        with atomic(conn):
+            u = conn.execute("SELECT id, email, full_name, role FROM admin_users WHERE id = ?", (uid,)).fetchone()
+            if not u:
+                raise LedgerError("کاربر یافت نشد.", 404, "NOT_FOUND")
+            now_s = _now_iso()
+            if op == "disable":
+                conn.execute("UPDATE admin_users SET totp_enabled=0, totp_secret='', totp_secret_enc='', totp_updated_at=? WHERE id=?", (now_s, uid))
+                write_audit(
+                    conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                    actor_role=principal.role, action="admin_totp_disabled", target_type="admin_user",
+                    target_id=uid, outcome="success", level="security", ip_address=ip, request_id=rid,
+                )
+                send_json(200, {"id": uid, "totp_enabled": False})
+                return True
+            secret = generate_totp_secret()
+            enc = encrypt_totp_secret(settings.master_key, secret)
+            conn.execute("UPDATE admin_users SET totp_enabled=1, totp_secret='', totp_secret_enc=?, totp_updated_at=? WHERE id=?", (enc, now_s, uid))
+            write_audit(
+                conn, actor_id=principal.principal_id, actor_name=principal.display_name,
+                actor_role=principal.role, action=f"admin_totp_{op}", target_type="admin_user",
+                target_id=uid, outcome="success", level="security", ip_address=ip, request_id=rid,
+            )
+            uri = build_otpauth_uri(secret, u["email"], "Rasa Credit")
+            out: dict[str, Any] = {
+                "id": uid, "full_name": u["full_name"], "totp_enabled": True,
+                "secret_b32": secret, "otpauth_uri": uri, "qr_svg": render_qr_svg(uri),
+            }
+            if settings.env in {"development", "test"}:
+                out["dev_current_code"] = generate_totp(secret)
+            send_json(200, out)
         return True
 
     m_au = re.fullmatch(r"/api/v1/admin/users/([A-Za-z0-9\-]+)", path)

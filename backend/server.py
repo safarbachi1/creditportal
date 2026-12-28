@@ -35,6 +35,7 @@ from .auth import (
     revoke_all_principal_sessions,
     revoke_session,
     verify_employee_otp,
+    verify_employee_totp,
 )
 from .config import (
     ALLOWED_EMPLOYEE_TRANSITIONS,
@@ -58,6 +59,7 @@ from .ledger import (
 from .security import (
     EMAIL_RE,
     MOBILE_RE,
+    decrypt_totp_secret,
     NATIONAL_ID_RE,
     SAFE_CODE_RE,
     URL_RE,
@@ -123,9 +125,9 @@ def _sha256_alias_prefix(provider_id: str) -> str:
     return {"tara": "TRS", "digipay": "DGP", "nesiba": "NSB"}.get(provider_id, provider_id[:3].upper())
 
 
-def _safe_admin_dev_preview(conn: sqlite3.Connection) -> list[dict[str, str]]:
+def _safe_admin_dev_preview(conn: sqlite3.Connection, master_key: bytes) -> list[dict[str, str]]:
     rows = conn.execute(
-        "SELECT email, full_name, role, department, totp_secret FROM admin_users WHERE is_active = 1 ORDER BY id"
+        "SELECT email, full_name, role, department, totp_secret, totp_secret_enc, totp_enabled FROM admin_users WHERE is_active = 1 ORDER BY id"
     ).fetchall()
     demo_passwords = {
         "m.rad@rasa.ir": "RasaAdmin!2026#",
@@ -136,13 +138,16 @@ def _safe_admin_dev_preview(conn: sqlite3.Connection) -> list[dict[str, str]]:
     }
     out = []
     for r in rows:
+        sec = decrypt_totp_secret(master_key, r["totp_secret_enc"], r["totp_secret"])
+        enabled = bool(r["totp_enabled"]) if "totp_enabled" in r.keys() else True
         out.append({
             "email": r["email"],
             "full_name": r["full_name"],
             "role": r["role"],
             "department": r["department"],
+            "totp_enabled": enabled,
             "dev_password": demo_passwords.get(r["email"], ""),
-            "dev_totp": generate_totp(r["totp_secret"]),
+            "dev_totp": generate_totp(sec) if (enabled and sec) else "",
         })
     return out
 
@@ -669,7 +674,7 @@ def make_handler(app: RasaApplication):
                     },
                 }
                 if app.settings.env in {"development", "test"}:
-                    resp["dev_admin_accounts"] = _safe_admin_dev_preview(conn)
+                    resp["dev_admin_accounts"] = _safe_admin_dev_preview(conn, app.settings.master_key)
                     resp["dev_employee_ids"] = [
                         {"id": "EMP-1001", "name": "امیرحسین رضایی", "rasa_id": "6219-8610-4428-9104"},
                         {"id": "EMP-1002", "name": "سارا محمدی", "rasa_id": "6219-8610-7731-5520"},
@@ -695,7 +700,27 @@ def make_handler(app: RasaApplication):
                 reject_unknown_keys(body, frozenset({"challenge_id", "otp_code"}))
                 ch_id = require_str(body, "challenge_id", 4, 48)
                 code = require_str(body, "otp_code", 6, 8)
-                user_info, raw_token, csrf = verify_employee_otp(conn, app.settings, ch_id, code, ip, ua, rid)
+                result, raw_token, csrf = verify_employee_otp(conn, app.settings, ch_id, code, ip, ua, rid)
+                if raw_token is None:
+                    self._send_json(200, result)
+                    return
+                self._send_json(200, {"user": result}, set_cookies=[
+                    self._build_cookie(app.settings.cookie_name, raw_token, app.settings.session_ttl_seconds, True),
+                    self._build_cookie(app.settings.csrf_cookie_name, csrf or "", app.settings.session_ttl_seconds, False),
+                ])
+                return
+
+            if method == "POST" and path == "/api/v1/auth/employee/verify-totp":
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"challenge_id", "totp_code", "fallback"}))
+                ch_id = require_str(body, "challenge_id", 4, 48)
+                code = require_str(body, "totp_code", 6, 8)
+                fallback = bool(body.get("fallback", False))
+                if not self._check_bucket(f"emp_totp:{ch_id}", 8, 300):
+                    return
+                user_info, raw_token, csrf = verify_employee_totp(
+                    conn, app.settings, ch_id, code, fallback, ip, ua, rid
+                )
                 self._send_json(200, {"user": user_info}, set_cookies=[
                     self._build_cookie(app.settings.cookie_name, raw_token, app.settings.session_ttl_seconds, True),
                     self._build_cookie(app.settings.csrf_cookie_name, csrf, app.settings.session_ttl_seconds, False),
@@ -740,7 +765,7 @@ def make_handler(app: RasaApplication):
                 if not EMAIL_RE.match(email):
                     raise ValueError("فرمت ایمیل سازمانی نامعتبر است.")
                 pwd = require_str(body, "password", 4, 128)
-                totp = require_str(body, "totp_code", 6, 8)
+                totp = str(body.get("totp_code") or "").strip()
                 user_info, raw_token, csrf = login_admin(conn, app.settings, email, pwd, totp, ip, ua, rid)
                 self._send_json(200, {"user": user_info}, set_cookies=[
                     self._build_cookie(app.settings.cookie_name, raw_token, app.settings.session_ttl_seconds, True),
@@ -1441,6 +1466,8 @@ def make_handler(app: RasaApplication):
                     alloc_sum = sum(s["allocated_toman"] for s in sh_rows)
                     used_sum = sum(s["used_toman"] for s in sh_rows)
                     resv_sum = sum(s["reserved_toman"] for s in sh_rows)
+                    tx_cnt = conn.execute("SELECT COUNT(*) AS c FROM transactions WHERE employee_id = ?", (e["id"],)).fetchone()["c"]
+                    led_cnt = conn.execute("SELECT COUNT(*) AS c FROM credit_ledger WHERE employee_id = ?", (e["id"],)).fetchone()["c"]
                     result.append({
                         "id": e["id"],
                         "full_name": e["full_name"],
@@ -1459,6 +1486,9 @@ def make_handler(app: RasaApplication):
                         "used_toman": used_sum,
                         "reserved_toman": resv_sum,
                         "available_toman": max(0, alloc_sum - used_sum - resv_sum),
+                        "totp_enabled": bool(e["totp_enabled"]) if "totp_enabled" in e.keys() else False,
+                        "tx_count": tx_cnt,
+                        "ledger_count": led_cnt,
                         "shares": shares,
                     })
                 self._send_json(200, {"employees": result})

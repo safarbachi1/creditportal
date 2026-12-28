@@ -2117,6 +2117,159 @@ html[data-theme="dark"] .rp-stage {
   .rp-grid { grid-template-columns: 1fr; }
 }
 
+/* =========================================================================
+   Google Authenticator MFA UI & Animated Login Success Overlay
+   ========================================================================= */
+.mfa-step-banner {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--primary-soft); border: 1px solid var(--primary-soft-border);
+  color: var(--primary); padding: 9px 11px; border-radius: 10px;
+  font-size: 12px; font-weight: 600; line-height: 1.6;
+}
+.mfa-fallback-box {
+  background: var(--surface-alt); border: 1px dashed var(--border-strong);
+  border-radius: 10px; padding: 9px 10px; text-align: center;
+}
+.totp-qr-frame {
+  background: #ffffff; padding: 10px; border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.totp-secret-pill {
+  background: var(--surface-alt); border: 1px solid var(--border-strong);
+  border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700;
+  letter-spacing: 0.08em; direction: ltr; user-select: all;
+}
+
+.login-splash {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(6, 28, 26, 0.62);
+  backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  opacity: 0; animation: splashFadeIn 0.28s ease forwards;
+}
+.login-splash.is-leaving {
+  opacity: 0 !important;
+  transition: opacity 0.42s ease;
+}
+@keyframes splashFadeIn { to { opacity: 1; } }
+.splash-card-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 18px;
+  width: min(410px, 100%);
+}
+.splash-check-stage {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  transition: transform 0.5s ease, opacity 0.4s ease;
+}
+.login-splash.show-card .splash-check-stage {
+  transform: translateY(-6px) scale(0.84);
+}
+.splash-check-svg {
+  width: 78px; height: 78px;
+  filter: drop-shadow(0 8px 24px rgba(16, 185, 129, 0.45));
+}
+.splash-check-ring {
+  fill: rgba(16, 185, 129, 0.16);
+  stroke: #10b981; stroke-width: 3.6;
+  stroke-dasharray: 214; stroke-dashoffset: 214;
+  animation: drawRing 0.48s ease-out forwards;
+}
+.splash-check-tick {
+  fill: none; stroke: #34d399; stroke-width: 5.2;
+  stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 52; stroke-dashoffset: 52;
+  animation: drawTick 0.36s 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+}
+@keyframes drawRing { to { stroke-dashoffset: 0; } }
+@keyframes drawTick { to { stroke-dashoffset: 0; } }
+.splash-check-label {
+  color: #ecfdf5; font-size: 14px; font-weight: 700;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+.splash-credit-card {
+  position: relative; overflow: hidden;
+  width: 100%; min-height: 208px;
+  border-radius: 20px; padding: 20px 22px 18px;
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.88), rgba(4, 120, 87, 0.92) 55%, rgba(15, 23, 42, 0.94));
+  border: 1px solid rgba(167, 243, 208, 0.45);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+  display: flex; flex-direction: column; justify-content: space-between;
+  opacity: 0;
+  transform: translateY(26px) scale(0.92);
+  transition: opacity 0.48s ease, transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.login-splash.show-card .splash-credit-card {
+  opacity: 0.72;
+  transform: translateY(0) scale(1);
+}
+.login-splash.is-leaving .splash-credit-card {
+  opacity: 0 !important;
+  transform: translateY(-20px) scale(0.96) !important;
+}
+.splash-card-sheen {
+  position: absolute; inset: -40% -20%;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: cardSheen 2.1s 0.75s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes cardSheen {
+  0% { transform: translateX(-100%); }
+  65%, 100% { transform: translateX(100%); }
+}
+.splash-card-top {
+  display: flex; align-items: center; justify-content: space-between;
+  position: relative; z-index: 1;
+}
+.splash-card-brand {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 13.5px; font-weight: 800; color: #ecfdf5;
+}
+.splash-card-chip {
+  width: 38px; height: 27px; border-radius: 6px;
+  background: linear-gradient(135deg, #fde68a, #d97706);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+.splash-card-num {
+  position: relative; z-index: 1;
+  font-size: clamp(18px, 4.5vw, 24px);
+  font-weight: 800; letter-spacing: 0.14em;
+  text-align: center; min-height: 36px;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4), 0 0 14px rgba(167, 243, 208, 0.35);
+}
+.splash-card-bottom {
+  position: relative; z-index: 1;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+}
+.splash-holder-lbl { font-size: 10px; color: #a7f3d0; font-weight: 600; }
+.splash-holder-name { font-size: 15px; font-weight: 800; margin-top: 2px; }
+.splash-holder-sub { font-size: 11px; color: #d1fae5; opacity: 0.9; text-align: left; }
+.splash-progress {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.splash-progress-bar {
+  display: block; height: 100%; width: 0%;
+  background: linear-gradient(90deg, #34d399, #fde68a);
+}
+.login-splash.show-card .splash-progress-bar {
+  animation: splashProg 2.2s linear forwards;
+}
+@keyframes splashProg { to { width: 100%; } }
+.splash-skip-btn {
+  font-family: var(--font); font-size: 11.5px; font-weight: 600;
+  background: rgba(255, 255, 255, 0.14); color: #ecfdf5;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 6px 14px; border-radius: 999px; cursor: pointer;
+}
+.splash-skip-btn:hover { background: rgba(255, 255, 255, 0.24); }
+
 /* Full Responsive Breakpoints */
 @media (max-width: 1120px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

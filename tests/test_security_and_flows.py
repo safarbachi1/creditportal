@@ -14,7 +14,7 @@ from pathlib import Path
 
 from backend.audit import verify_audit_chain
 from backend.config import load_settings
-from backend.security import generate_totp, sign_webhook_payload
+from backend.security import decrypt_totp_secret, generate_totp, sign_webhook_payload
 from backend.server import create_server
 
 
@@ -108,8 +108,14 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
 
     def _login_admin(self, email: str, password: str) -> TestClient:
         conn = self.app.open_db()
-        secret = conn.execute("SELECT totp_secret FROM admin_users WHERE email = ?", (email,)).fetchone()["totp_secret"]
+        row = conn.execute(
+            "SELECT totp_secret, totp_secret_enc FROM admin_users WHERE email = ?",
+            (email,),
+        ).fetchone()
         conn.close()
+        self.assertEqual(row["totp_secret"], "")
+        self.assertTrue(row["totp_secret_enc"].startswith("v1:"))
+        secret = decrypt_totp_secret(self.app.settings.master_key, row["totp_secret_enc"])
         totp = generate_totp(secret)
         c = TestClient("127.0.0.1", self.port)
         st, data, _ = c.request("POST", "/api/v1/auth/admin/login", {
@@ -697,6 +703,134 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
         # Admin's current session stays alive, employee's session is revoked
         self.assertEqual(sa.request("GET", "/api/v1/admin/sessions")[0], 200)
         self.assertEqual(emp_a.request("GET", "/api/v1/employee/overview")[0], 401)
+
+    def test_employee_delete_modes_and_encrypted_totp_fallback(self) -> None:
+        sa = self._login_admin("m.rad@rasa.ir", "RasaAdmin!2026#")
+
+        # 1. Verify NO admin user retains plaintext totp_secret in SQLite
+        conn = self.app.open_db()
+        plain_cnt = conn.execute("SELECT COUNT(*) AS c FROM admin_users WHERE totp_secret != ''").fetchone()["c"]
+        conn.close()
+        self.assertEqual(plain_cnt, 0)
+
+        # 2. Creating a new admin user generates unique encrypted random secret + local QR SVG
+        st_nu, d_nu, _ = sa.request("POST", "/api/v1/admin/users", {
+            "email": "newsec@rasa.ir",
+            "full_name": "کارشناس امنیت جدید",
+            "role": "auditor",
+            "department": "امنیت اطلاعات",
+            "password": "StrongPassword!2026#",
+        })
+        self.assertEqual(st_nu, 201, d_nu)
+        self.assertNotEqual(d_nu["secret_b32"], "JBSWY3DPEHPK3PXP")
+        self.assertIn("<svg", d_nu["qr_svg"])
+        self.assertIn("otpauth://totp/", d_nu["otpauth_uri"])
+
+        # 3. Enable Google Authenticator for EMP-1001
+        st_gt, d_gt, _ = sa.request("POST", "/api/v1/admin/employees/EMP-1001/totp", {"action": "enable"})
+        self.assertEqual(st_gt, 200, d_gt)
+        self.assertTrue(d_gt["totp_enabled"])
+        self.assertIn("<svg", d_gt["qr_svg"])
+        emp_secret = d_gt["secret_b32"]
+
+        # Verify employee TOTP secret is encrypted at rest
+        conn = self.app.open_db()
+        erow = conn.execute("SELECT totp_enabled, totp_secret_enc FROM employees WHERE id = 'EMP-1001'").fetchone()
+        conn.close()
+        self.assertEqual(erow["totp_enabled"], 1)
+        self.assertTrue(erow["totp_secret_enc"].startswith("v1:"))
+
+        # 4. Employee login: OTP -> require_totp (NO session cookie) -> GA code -> login OK with rasa_id
+        emp = TestClient("127.0.0.1", self.port)
+        st_r, d_r, _ = emp.request("POST", "/api/v1/auth/employee/request-otp", {"identifier": "6219-8610-4428-9104"})
+        self.assertEqual(st_r, 200, d_r)
+        self.assertTrue(d_r["totp_enabled"])
+        self.assertEqual(d_r["totp_fallback_after_seconds"], 60)
+
+        # Fallback BEFORE 60 seconds must be blocked by server (429)
+        st_fb_early, d_fb_early, _ = emp.request("POST", "/api/v1/auth/employee/verify-totp", {
+            "challenge_id": d_r["challenge_id"],
+            "totp_code": generate_totp(emp_secret),
+            "fallback": True,
+        })
+        self.assertEqual(st_fb_early, 429, d_fb_early)
+        self.assertEqual(d_fb_early["error"], "FALLBACK_TOO_EARLY")
+
+        # Verify SMS OTP -> advances to step 3 (require_totp), no session cookie issued yet
+        st_v, d_v, _ = emp.request("POST", "/api/v1/auth/employee/verify-otp", {
+            "challenge_id": d_r["challenge_id"],
+            "otp_code": d_r["dev_otp_code"],
+        })
+        self.assertEqual(st_v, 200, d_v)
+        self.assertTrue(d_v.get("require_totp"))
+        self.assertEqual(emp.request("GET", "/api/v1/employee/overview")[0], 401)
+
+        # Verify GA code -> completes MFA login and returns rasa_id for card animation
+        st_t, d_t, _ = emp.request("POST", "/api/v1/auth/employee/verify-totp", {
+            "challenge_id": d_r["challenge_id"],
+            "totp_code": generate_totp(emp_secret),
+            "fallback": False,
+        })
+        self.assertEqual(st_t, 200, d_t)
+        self.assertEqual(d_t["user"]["rasa_id"], "6219-8610-4428-9104")
+        emp.csrf_token = d_t["user"]["csrf_token"]
+        self.assertEqual(emp.request("GET", "/api/v1/employee/overview")[0], 200)
+
+        # 5. SMS-less fallback AFTER 60 seconds succeeds with valid GA code
+        emp2 = TestClient("127.0.0.1", self.port)
+        st_r2, d_r2, _ = emp2.request("POST", "/api/v1/auth/employee/request-otp", {"identifier": "6219-8610-4428-9104"})
+        self.assertEqual(st_r2, 200, d_r2)
+        conn = self.app.open_db()
+        conn.execute(
+            "UPDATE otp_challenges SET created_at = '2026-01-01T00:00:00+00:00' WHERE id = ?",
+            (d_r2["challenge_id"],),
+        )
+        conn.commit()
+        conn.close()
+        st_fb_ok, d_fb_ok, _ = emp2.request("POST", "/api/v1/auth/employee/verify-totp", {
+            "challenge_id": d_r2["challenge_id"],
+            "totp_code": generate_totp(emp_secret),
+            "fallback": True,
+        })
+        # Backdated past 300s is expired (security check!) — verify exact 65s works cleanly
+        self.assertEqual(st_fb_ok, 401, d_fb_ok)
+        self.assertEqual(d_fb_ok["error"], "CHALLENGE_EXPIRED")
+
+        from datetime import datetime, timedelta, timezone
+        st_r3, d_r3, _ = emp2.request("POST", "/api/v1/auth/employee/request-otp", {"identifier": "6219-8610-4428-9104"})
+        self.assertEqual(st_r3, 200, d_r3)
+        t_65 = (datetime.now(timezone.utc) - timedelta(seconds=65)).isoformat()
+        conn = self.app.open_db()
+        conn.execute("UPDATE otp_challenges SET created_at = ? WHERE id = ?", (t_65, d_r3["challenge_id"]))
+        conn.commit()
+        conn.close()
+        st_fb2, d_fb2, _ = emp2.request("POST", "/api/v1/auth/employee/verify-totp", {
+            "challenge_id": d_r3["challenge_id"],
+            "totp_code": generate_totp(emp_secret),
+            "fallback": True,
+        })
+        self.assertEqual(st_fb2, 200, d_fb2)
+        self.assertEqual(d_fb2["user"]["id"], "EMP-1001")
+
+        # 6. Employee delete protections + hard-delete on zero-ledger employee
+        st_del_debt, _, _ = sa.request("DELETE", "/api/v1/admin/employees/EMP-1001")
+        self.assertEqual(st_del_debt, 409)
+
+        # Create clean employee with zero financial history and hard-delete
+        st_ce, d_ce, _ = sa.request("POST", "/api/v1/admin/employees", {
+            "full_name": "کارمند تستی حذف",
+            "national_id": "0099887766",
+            "mobile": "09120001122",
+            "department": "فناوری و محصول",
+            "job_title": "تستر",
+            "policy_id": "POL-GOLD",
+            "total_limit_toman": 20_000_000,
+        })
+        self.assertEqual(st_ce, 201, d_ce)
+        new_emp_id = d_ce["employee_id"]
+        st_hd, d_hd, _ = sa.request("DELETE", f"/api/v1/admin/employees/{new_emp_id}?mode=hard")
+        self.assertEqual(st_hd, 200, d_hd)
+        self.assertEqual(d_hd["mode"], "hard")
 
 
 if __name__ == "__main__":

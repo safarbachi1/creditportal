@@ -421,10 +421,11 @@ function renderEmployees(state, perms) {
                         <button type="button" class="btn btn-sm btn-soft-danger" data-action="emp-lifecycle" data-op="exit" data-id="${escapeHtml(e.id)}">خروج</button>
                       ` : ''}
                       ${perms.has('employees:edit') ? `
+                        <button type="button" class="btn btn-sm ${e.totp_enabled ? 'btn-success' : 'btn-outline'}" data-action="open-emp-totp-modal" data-id="${escapeHtml(e.id)}" title="مدیریت Google Authenticator">${icon('shield', 'icon-sm')} ${e.totp_enabled ? 'گوگل فعال' : 'دوعاملی'}</button>
                         <button type="button" class="btn btn-sm btn-outline" data-action="open-edit-emp-modal" data-id="${escapeHtml(e.id)}" title="ویرایش">${icon('edit', 'icon-sm')}</button>
                       ` : ''}
-                      ${perms.has('employees:delete') && e.debt_toman === 0 && e.used_toman === 0 && e.reserved_toman === 0 ? `
-                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-emp" data-id="${escapeHtml(e.id)}" title="بایگانی">${icon('trash', 'icon-sm')}</button>
+                      ${perms.has('employees:delete') ? `
+                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-emp" data-id="${escapeHtml(e.id)}" title="حذف یا بایگانی کارمند">${icon('trash', 'icon-sm')} حذف</button>
                       ` : ''}
                     </div>
                   </td>

@@ -92,7 +92,7 @@ const state = {
   sidebarOpen: false,
   showCardUnmasked: false,
 
-  empLogin: { mode: 'login', step: 1, identifier: '6219-8610-4428-9104', challengeId: '', maskedMobile: '', devOtp: '' },
+  empLogin: { mode: 'login', step: 1, identifier: '6219-8610-4428-9104', challengeId: '', maskedMobile: '', devOtp: '', totpEnabled: false, fallbackLeft: 0, fallbackMode: false },
   adminLogin: { mode: 'login', role: 'superadmin', email: '', password: '', totp: '', resetToken: '' },
 
   notifications: [],
@@ -841,12 +841,21 @@ document.addEventListener('click', async (ev) => {
       toast('حدیث حذف شد.'); await loadAdminTab('calendar_admin'); await loadPublicData();
     }
     // Auth modes
-    else if (a === 'emp-auth-mode') { state.empLogin.mode = btn.dataset.mode; state.empLogin.step = 1; render(); }
-    else if (a === 'emp-otp-back') { state.empLogin.step = 1; state.empLogin.devOtp = ''; render(); }
+    else if (a === 'emp-auth-mode') { stopEmpFallbackTimer(); state.empLogin.mode = btn.dataset.mode; state.empLogin.step = 1; state.empLogin.fallbackMode = false; render(); }
+    else if (a === 'emp-otp-back') { stopEmpFallbackTimer(); state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.fallbackMode = false; render(); }
+    else if (a === 'emp-totp-fallback') {
+      stopEmpFallbackTimer();
+      state.empLogin.step = 3;
+      state.empLogin.fallbackMode = true;
+      render();
+      const inp = document.getElementById('empTotpCode');
+      if (inp) inp.focus();
+    }
     else if (a === 'emp-sso-login') {
       const res = await apiRequest('POST', '/api/v1/auth/employee/sso', { employee_id: btn.dataset.empId });
       state.user = res.user; setCsrfToken(res.user.csrf_token);
-      toast('ورود SSO تایید شد.'); await navigate('employee');
+      await playLoginCelebration(res.user);
+      await navigate('employee');
     } else if (a === 'admin-auth-mode') { state.adminLogin.mode = btn.dataset.mode; render(); }
     else if (a === 'pick-admin-role') {
       const acc = (state.publicData?.dev_admin_accounts || []).find((x) => x.role === btn.dataset.role);
@@ -917,8 +926,37 @@ document.addEventListener('click', async (ev) => {
       const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
       if (emp) openModalObj(buildEditEmpModal(emp, state.adminPolicies, state.orgUnits));
     } else if (a === 'del-emp') {
-      await apiRequest('DELETE', `/api/v1/admin/employees/${encodeURIComponent(btn.dataset.id)}`);
-      toast('حساب کارمند بایگانی شد.'); await loadAdminTab('employees');
+      const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
+      if (emp) openDeleteEmpModal(emp);
+    } else if (a === 'confirm-del-emp') {
+      const empId = btn.dataset.id;
+      const mode = btn.dataset.mode === 'hard' ? 'hard' : 'archive';
+      const qs = mode === 'hard' ? '?mode=hard' : '';
+      await apiRequest('DELETE', `/api/v1/admin/employees/${encodeURIComponent(empId)}${qs}`);
+      closeModal();
+      toast(mode === 'hard' ? 'رکورد کارمند به‌طور کامل حذف شد.' : 'حساب کارمند بایگانی و از فهرست فعال حذف شد.');
+      await loadAdminTab('employees');
+    } else if (a === 'open-emp-totp-modal') {
+      const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
+      if (emp) openTotpSetupModal({ kind: 'employee', id: emp.id, name: emp.full_name, enabled: Boolean(emp.totp_enabled) });
+    } else if (a === 'open-admin-totp-modal') {
+      const u = (state.rbacData?.users || []).find((x) => x.id === btn.dataset.id);
+      if (u) openTotpSetupModal({ kind: 'admin', id: u.id, name: u.full_name, enabled: Boolean(u.totp_enabled) });
+    } else if (a === 'totp-manage-action') {
+      const { kind, id, op } = btn.dataset;
+      const endpoint = kind === 'employee'
+        ? `/api/v1/admin/employees/${encodeURIComponent(id)}/totp`
+        : `/api/v1/admin/users/${encodeURIComponent(id)}/totp`;
+      const res = await apiRequest('POST', endpoint, { action: op });
+      if (op === 'disable') {
+        closeModal();
+        toast('Google Authenticator غیرفعال شد.', 'info');
+      } else {
+        showTotpQrResult(btn.dataset.name || id, res);
+        toast(op === 'reset' ? 'کلید جدید تولید شد.' : 'Google Authenticator فعال شد.');
+      }
+      if (kind === 'employee') await loadAdminTab('employees');
+      else await loadAdminTab('rbac_admin');
     } else if (a === 'emp-lifecycle') {
       const res = await apiRequest('POST', `/api/v1/admin/employees/${encodeURIComponent(btn.dataset.id)}/${btn.dataset.op}`);
       toast(`وضعیت تغییر یافت: ${res.status}`); await loadAdminTab('employees');
@@ -1195,12 +1233,51 @@ document.addEventListener('submit', async (ev) => {
     } else if (f.id === 'empOtpReqForm') {
       const identifier = document.getElementById('empIdentifier').value.trim();
       const res = await apiRequest('POST', '/api/v1/auth/employee/request-otp', { identifier });
-      state.empLogin = { mode: 'login', step: 2, identifier, challengeId: res.challenge_id, maskedMobile: res.masked_mobile, devOtp: res.dev_otp_code || '' };
-      toast('کد یکبار مصرف صادر شد.', 'info'); render();
+      state.empLogin = {
+        mode: 'login',
+        step: 2,
+        identifier,
+        challengeId: res.challenge_id,
+        maskedMobile: res.masked_mobile,
+        devOtp: res.dev_otp_code || '',
+        totpEnabled: Boolean(res.totp_enabled),
+        fallbackLeft: Number(res.totp_fallback_after_seconds || 60),
+        fallbackMode: false,
+      };
+      toast('کد یکبار مصرف صادر شد.', 'info');
+      render();
+      if (state.empLogin.totpEnabled) startEmpFallbackTimer();
     } else if (f.id === 'empOtpVerifyForm') {
-      const res = await apiRequest('POST', '/api/v1/auth/employee/verify-otp', { challenge_id: state.empLogin.challengeId, otp_code: document.getElementById('empOtpCode').value.trim() });
+      const res = await apiRequest('POST', '/api/v1/auth/employee/verify-otp', {
+        challenge_id: state.empLogin.challengeId,
+        otp_code: document.getElementById('empOtpCode').value.trim(),
+      });
+      if (res.require_totp) {
+        stopEmpFallbackTimer();
+        state.empLogin.step = 3;
+        state.empLogin.fallbackMode = false;
+        state.empLogin.devOtp = '';
+        toast('کد پیامکی تایید شد؛ کد Google Authenticator را وارد کنید.', 'info');
+        render();
+        const inp = document.getElementById('empTotpCode');
+        if (inp) inp.focus();
+        return;
+      }
+      stopEmpFallbackTimer();
       state.user = res.user; state.empLogin.step = 1; state.empLogin.devOtp = ''; setCsrfToken(res.user.csrf_token);
-      toast('احراز هویت انجام شد.'); await navigate('employee');
+      await playLoginCelebration(res.user);
+      await navigate('employee');
+    } else if (f.id === 'empTotpVerifyForm') {
+      const res = await apiRequest('POST', '/api/v1/auth/employee/verify-totp', {
+        challenge_id: state.empLogin.challengeId,
+        totp_code: document.getElementById('empTotpCode').value.trim(),
+        fallback: Boolean(state.empLogin.fallbackMode),
+      });
+      stopEmpFallbackTimer();
+      state.user = res.user; state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.fallbackMode = false;
+      setCsrfToken(res.user.csrf_token);
+      await playLoginCelebration(res.user);
+      await navigate('employee');
     } else if (f.id === 'adminForgotForm') {
       const res = await apiRequest('POST', '/api/v1/auth/admin/forgot-password', { email: document.getElementById('afEmail').value.trim() });
       if (res.dev_reset_token) state.adminLogin.resetToken = res.dev_reset_token;
@@ -1210,14 +1287,16 @@ document.addEventListener('submit', async (ev) => {
       state.adminLogin.mode = 'login'; state.adminLogin.resetToken = '';
       toast(res.message); render();
     } else if (f.id === 'adminLoginForm') {
+      const totpEl = document.getElementById('adminTotp');
       const res = await apiRequest('POST', '/api/v1/auth/admin/login', {
         email: document.getElementById('adminEmail').value.trim(),
         password: document.getElementById('adminPassword').value,
-        totp_code: document.getElementById('adminTotp').value.trim(),
+        totp_code: totpEl ? totpEl.value.trim() : '',
       });
       state.user = res.user; setCsrfToken(res.user.csrf_token);
       state.adminTab = getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
-      toast('ورود تایید شد.'); await navigate('admin');
+      await playLoginCelebration(res.user);
+      await navigate('admin');
     } else if (f.id === 'purchaseInitForm') {
       const res = await apiRequest('POST', '/api/v1/employee/purchase/initiate', {
         provider_id: document.getElementById('pProviderId').value,
@@ -1512,14 +1591,17 @@ document.addEventListener('submit', async (ev) => {
       else await apiRequest('POST', '/api/v1/admin/roles', payload);
       closeModal(); toast('نقش و مجوزها ذخیره شد.'); await loadAdminTab('rbac_admin');
     } else if (f.id === 'adminUserForm') {
-      await apiRequest('POST', '/api/v1/admin/users', {
-        full_name: document.getElementById('auName').value.trim(),
+      const createdName = document.getElementById('auName').value.trim();
+      const res = await apiRequest('POST', '/api/v1/admin/users', {
+        full_name: createdName,
         email: document.getElementById('auEmail').value.trim(),
         role: document.getElementById('auRole').value,
         department: document.getElementById('auDept').value.trim(),
         password: document.getElementById('auPwd').value,
       });
-      closeModal(); toast('کاربر مدیریتی ایجاد شد.'); await loadAdminTab('rbac_admin');
+      toast('کاربر مدیریتی با کلید دوعاملی اختصاصی ایجاد شد.');
+      showTotpQrResult(createdName, res);
+      await loadAdminTab('rbac_admin');
     }
   } catch (e) {
     toast(e.message || 'خطا در ثبت اطلاعات', 'error');
@@ -1577,6 +1659,195 @@ document.addEventListener('change', (ev) => {
     render();
   }
 });
+
+let empFallbackTimer = null;
+
+function stopEmpFallbackTimer() {
+  if (empFallbackTimer) {
+    clearInterval(empFallbackTimer);
+    empFallbackTimer = null;
+  }
+}
+
+function startEmpFallbackTimer() {
+  stopEmpFallbackTimer();
+  empFallbackTimer = setInterval(() => {
+    if (state.portal !== 'login-employee' || state.empLogin.step !== 2 || !state.empLogin.totpEnabled) {
+      stopEmpFallbackTimer();
+      return;
+    }
+    state.empLogin.fallbackLeft = Math.max(0, (state.empLogin.fallbackLeft || 0) - 1);
+    const numEl = document.getElementById('empFallbackTimer');
+    if (numEl) numEl.textContent = String(state.empLogin.fallbackLeft);
+    if (state.empLogin.fallbackLeft <= 0) {
+      stopEmpFallbackTimer();
+      render();
+    }
+  }, 1000);
+}
+
+function openDeleteEmpModal(emp) {
+  const hasDebt = (emp.debt_toman || 0) > 0 || (emp.used_toman || 0) > 0 || (emp.reserved_toman || 0) > 0;
+  const hasHistory = (emp.tx_count || 0) > 0 || (emp.ledger_count || 0) > 0;
+  const body = `
+    <div class="stack-sm">
+      <div class="text-sm">کارمند: <strong>${escapeHtml(emp.full_name)}</strong> (${escapeHtml(emp.department)})</div>
+      ${hasDebt ? `
+        <div class="rp-warn-banner" style="border-radius:10px;border:1px solid #fcd34d;">
+          ${icon('alert', 'icon-sm')}
+          <span>این کارمند دارای بدهی یا اعتبار درگیر است و تا تسویه کامل امکان حذف ندارد.</span>
+        </div>
+        <div class="grid-3 text-xs tnum" style="gap:8px;">
+          <div class="card card-pad" style="padding:10px;"><div class="text-muted">بدهی</div><div class="fw-700">${formatExactToman(emp.debt_toman || 0)}</div></div>
+          <div class="card card-pad" style="padding:10px;"><div class="text-muted">مصرف‌شده</div><div class="fw-700">${formatExactToman(emp.used_toman || 0)}</div></div>
+          <div class="card card-pad" style="padding:10px;"><div class="text-muted">رزروشده</div><div class="fw-700">${formatExactToman(emp.reserved_toman || 0)}</div></div>
+        </div>
+      ` : hasHistory ? `
+        <p class="text-xs text-muted" style="margin:0;line-height:1.8;">
+          این کارمند بدهی فعالی ندارد اما دارای سابقه مالی در دفتر مرکزی غیرقابل‌حذف است (${toFa(emp.tx_count || 0)} تراکنش). با بایگانی، حساب فوراً خارج‌شده، همه نشست‌های فعال ابطال و از فهرست فعال حذف می‌شود.
+        </p>
+      ` : `
+        <p class="text-xs text-muted" style="margin:0;line-height:1.8;">
+          این کارمند هیچ بدهی یا سابقه مالی ندارد. می‌توانید حساب را <strong>بایگانی ایمن</strong> کنید یا به‌طور <strong>کامل از دیتابیس حذف</strong> نمایید.
+        </p>
+      `}
+    </div>
+  `;
+  const foot = hasDebt
+    ? `<button type="button" class="btn btn-outline" data-action="close-modal">متوجه شدم</button>`
+    : hasHistory
+      ? `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="button" class="btn btn-danger" data-action="confirm-del-emp" data-id="${escapeHtml(emp.id)}" data-mode="archive">${icon('trash', 'icon-sm')} بایگانی و حذف از فهرست</button>`
+      : `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="button" class="btn btn-soft-warn" data-action="confirm-del-emp" data-id="${escapeHtml(emp.id)}" data-mode="archive">بایگانی ایمن</button><button type="button" class="btn btn-danger" data-action="confirm-del-emp" data-id="${escapeHtml(emp.id)}" data-mode="hard">${icon('trash', 'icon-sm')} حذف کامل</button>`;
+  openModal(`حذف کارمند — ${emp.full_name}`, body, foot);
+}
+
+function openTotpSetupModal({ kind, id, name, enabled }) {
+  const body = `
+    <div class="stack-sm">
+      <div class="row-between">
+        <span class="text-sm">کاربر: <strong>${escapeHtml(name)}</strong></span>
+        <span class="badge ${enabled ? 'badge-success' : 'badge-neutral'}">${enabled ? 'Google Authenticator فعال' : 'غیرفعال'}</span>
+      </div>
+      <p class="text-xs text-muted" style="margin:0;line-height:1.8;">
+        با فعال‌سازی، کلید اختصاصی تصادفی با رمزنگاری <code>Encrypt-then-MAC</code> در سرور ذخیره شده و کد QR به‌صورت محلی (بدون ارسال کلید به سرویس خارجی) تولید می‌شود.
+        ${kind === 'employee' ? 'پس از فعال‌سازی، کارمند بعد از کد پیامکی باید کد گوگل را هم وارد کند و در صورت عدم دریافت پیامک بعد از ۶۰ ثانیه می‌تواند مستقیم با کد گوگل وارد شود.' : ''}
+      </p>
+    </div>
+  `;
+  const foot = `
+    <button type="button" class="btn btn-outline" data-action="close-modal">بستن</button>
+    ${enabled ? `
+      <button type="button" class="btn btn-soft-danger" data-action="totp-manage-action" data-kind="${kind}" data-id="${escapeHtml(id)}" data-name="${escapeHtml(name)}" data-op="disable">غیرفعال‌سازی</button>
+      <button type="button" class="btn btn-primary" data-action="totp-manage-action" data-kind="${kind}" data-id="${escapeHtml(id)}" data-name="${escapeHtml(name)}" data-op="reset">بازتولید کلید و QR</button>
+    ` : `
+      <button type="button" class="btn btn-success" data-action="totp-manage-action" data-kind="${kind}" data-id="${escapeHtml(id)}" data-name="${escapeHtml(name)}" data-op="enable">${icon('shield', 'icon-sm')} فعال‌سازی و نمایش QR</button>
+    `}
+  `;
+  openModal('تنظیمات Google Authenticator', body, foot);
+}
+
+function showTotpQrResult(name, res) {
+  const body = `
+    <div class="stack-sm" style="align-items:center;text-align:center;">
+      <div class="text-sm fw-700">اسکن با Google Authenticator — ${escapeHtml(name)}</div>
+      <div class="totp-qr-frame">${res.qr_svg || ''}</div>
+      <div class="text-xs text-muted">کلید دستی (Base32):</div>
+      <div class="row" style="gap:6px;justify-content:center;">
+        <code class="mono totp-secret-pill">${escapeHtml(res.secret_b32 || '')}</code>
+        <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-label="کلید Base32" data-value="${escapeHtml(res.secret_b32 || '')}">${icon('copy', 'icon-sm')}</button>
+      </div>
+      ${res.dev_current_code ? `<div class="text-xs text-primary mono">کد فعلی (تست): <strong>${escapeHtml(res.dev_current_code)}</strong></div>` : ''}
+      <div class="text-xs text-danger">این کلید فقط همین یک بار نمایش داده می‌شود و در سرور به‌صورت رمزنگاری‌شده نگهداری می‌شود.</div>
+    </div>
+  `;
+  openModal('اتصال Google Authenticator', body, `<button type="button" class="btn btn-primary" data-action="close-modal">ذخیره و بستن</button>`);
+}
+
+function playLoginCelebration(user) {
+  return new Promise((resolve) => {
+    const existing = document.getElementById('loginSplashOverlay');
+    if (existing) existing.remove();
+
+    const isEmp = user?.principal_type === 'employee';
+    const rawNum = isEmp && user?.rasa_id
+      ? String(user.rasa_id)
+      : `6219-8610-0000-${String((user?.id || '0000').replace(/\D/g, '').padStart(4, '0')).slice(-4)}`;
+    const fullName = String(user?.full_name || 'کاربر سامانه');
+    const subRole = isEmp ? (user?.department || 'خدمات رفاهی کارکنان') : (user?.department || 'مدیریت سامانه رسا');
+
+    const overlay = document.createElement('div');
+    overlay.id = 'loginSplashOverlay';
+    overlay.className = 'login-splash';
+    overlay.innerHTML = `
+      <div class="splash-card-wrap">
+        <div class="splash-check-stage">
+          <svg class="splash-check-svg" viewBox="0 0 80 80" aria-hidden="true">
+            <circle class="splash-check-ring" cx="40" cy="40" r="34" />
+            <path class="splash-check-tick" d="M24 41 L35 52 L57 29" />
+          </svg>
+          <div class="splash-check-label">احراز هویت با موفقیت انجام شد</div>
+        </div>
+
+        <div class="splash-credit-card">
+          <div class="splash-card-sheen"></div>
+          <div class="splash-card-top">
+            <div class="splash-card-brand">
+              ${icon('shield', 'icon-sm')}
+              <span>کارت اعتبار رسا</span>
+            </div>
+            <div class="splash-card-chip"></div>
+          </div>
+          <div class="splash-card-num mono" id="splashCardNum" dir="ltr"></div>
+          <div class="splash-card-bottom">
+            <div>
+              <div class="splash-holder-lbl">${isEmp ? 'دارنده کارت' : 'کاربر مجاز'}</div>
+              <div class="splash-holder-name">${escapeHtml(fullName)}</div>
+            </div>
+            <div class="splash-holder-sub">${escapeHtml(subRole)}</div>
+          </div>
+          <div class="splash-progress"><span class="splash-progress-bar"></span></div>
+        </div>
+
+        <button type="button" class="splash-skip-btn" id="splashSkipBtn">ورود به داشبورد</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    let done = false;
+    let typeTimer = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (typeTimer) clearInterval(typeTimer);
+      overlay.classList.add('is-leaving');
+      setTimeout(() => {
+        overlay.remove();
+        resolve();
+      }, 420);
+    };
+
+    const numEl = document.getElementById('splashCardNum');
+    const skipBtn = document.getElementById('splashSkipBtn');
+    if (skipBtn) skipBtn.addEventListener('click', finish);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) finish(); });
+
+    setTimeout(() => {
+      overlay.classList.add('show-card');
+      let idx = 0;
+      const chars = rawNum.split('');
+      typeTimer = setInterval(() => {
+        if (!numEl || idx >= chars.length) {
+          clearInterval(typeTimer);
+          return;
+        }
+        numEl.textContent += chars[idx];
+        idx += 1;
+      }, 52);
+    }, 680);
+
+    setTimeout(finish, 2950);
+  });
+}
 
 function startLiveClock() {
   setInterval(() => {

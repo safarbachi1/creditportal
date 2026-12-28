@@ -2748,29 +2748,23 @@ html[data-theme="dark"] .lc-skip-soft {
 /* =========================================================================
    Sticky Floating Mobile Menu Button & Fading Swipe Hint Gesture Arrow
    ========================================================================= */
-.mobile-float-menu-btn {
-  display: none;
-  position: fixed;
-  top: calc(62px + env(safe-area-inset-top, 0px));
-  right: max(12px, env(safe-area-inset-right, 0px));
-  z-index: 36;
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #0d9488, #047857);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 999px;
-  padding: 7px 13px;
-  box-shadow: 0 8px 22px rgba(4, 120, 87, 0.34);
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+/* Single Original Mobile Menu Button: Pins Fixed Top-Right Only on Scroll */
+.page-header .mobile-menu-btn.is-pinned {
+  position: fixed !important;
+  top: calc(64px + env(safe-area-inset-top, 0px)) !important;
+  right: max(12px, env(safe-area-inset-right, 0px)) !important;
+  z-index: 36 !important;
+  background: var(--surface) !important;
+  border-color: var(--primary-bright) !important;
+  color: var(--primary) !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16) !important;
+  border-radius: 11px !important;
 }
-.mobile-float-menu-btn .icon { color: #ffffff; width: 16px; height: 16px; }
-body.sidebar-mobile-open .mobile-float-menu-btn {
-  opacity: 0; pointer-events: none; transform: scale(0.9);
+.page-header.has-pinned-menu > .row:first-child {
+  padding-right: 46px;
+}
+body.sidebar-mobile-open .page-header .mobile-menu-btn.is-pinned {
+  opacity: 0; pointer-events: none;
 }
 
 .swipe-hint-toast {
@@ -2853,9 +2847,8 @@ html, body, .shell { overflow-x: clip; }
   }
   .sidebar.open { transform: translateX(0); }
   .mobile-menu-btn { display: inline-flex; }
-  .mobile-float-menu-btn { display: inline-flex; }
   .main-area {
-    padding: 52px 14px calc(98px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 16px 14px calc(98px + env(safe-area-inset-bottom, 0px)) !important;
     width: 100% !important;
   }
   .fab-right.fab-in-workspace { right: max(12px, env(safe-area-inset-right, 0px)) !important; bottom: max(16px, env(safe-area-inset-bottom, 0px)) !important; }
@@ -2875,7 +2868,7 @@ html, body, .shell { overflow-x: clip; }
   .theme-btn, .notif-btn { width: 32px; height: 32px; flex-shrink: 0; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
   .hero-title-lg { font-size: 24px; }
-  .main-area { padding: 50px 10px calc(102px + env(safe-area-inset-bottom, 0px)) !important; }
+  .main-area { padding: 14px 10px calc(102px + env(safe-area-inset-bottom, 0px)) !important; }
   .card-pad { padding: 12px; }
   .toolbar, .row-between { flex-wrap: wrap; gap: 8px; }
   .pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; padding-bottom: 2px; }

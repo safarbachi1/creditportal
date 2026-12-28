@@ -271,7 +271,7 @@ function render() {
     state.adminChartsAnimated = true;
   }
   if (state.portal === 'admin' || state.portal === 'employee' || state.portal === 'sandbox') {
-    maybeShowSwipeHint();
+    requestAnimationFrame(() => syncStickyMobileMenuBtn());
   }
   if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
     requestAnimationFrame(() => scalePreviewSheets());
@@ -668,6 +668,7 @@ window.addEventListener('scroll', () => {
       lbl.textContent = `${toFa(pct)}٪`;
     }
   }
+  syncStickyMobileMenuBtn();
 }, { passive: true });
 
 function toggleSidebarGroupDom(btn, mapObj) {
@@ -936,6 +937,7 @@ document.addEventListener('click', async (ev) => {
       applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
+      showSwipeHint();
     } else if (a === 'admin-auth-mode') { state.adminLogin.mode = btn.dataset.mode; render(); }
     else if (a === 'pick-admin-role') {
       const acc = (state.publicData?.dev_admin_accounts || []).find((x) => x.role === btn.dataset.role);
@@ -1399,6 +1401,7 @@ document.addEventListener('submit', async (ev) => {
       applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
+      showSwipeHint();
     } else if (f.id === 'empTotpVerifyForm') {
       const res = await apiRequest('POST', '/api/v1/auth/employee/verify-totp', {
         challenge_id: state.empLogin.challengeId,
@@ -1410,6 +1413,7 @@ document.addEventListener('submit', async (ev) => {
       applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
+      showSwipeHint();
     } else if (f.id === 'adminForgotForm') {
       const res = await apiRequest('POST', '/api/v1/auth/admin/forgot-password', { email: document.getElementById('afEmail').value.trim() });
       if (res.dev_reset_token) state.adminLogin.resetToken = res.dev_reset_token;
@@ -1429,6 +1433,7 @@ document.addEventListener('submit', async (ev) => {
       state.adminTab = getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
       await playLoginCelebration(res.user);
       await navigate('admin');
+      showSwipeHint();
     } else if (f.id === 'purchaseInitForm') {
       const res = await apiRequest('POST', '/api/v1/employee/purchase/initiate', {
         provider_id: document.getElementById('pProviderId').value,
@@ -2110,36 +2115,50 @@ function syncProviderCarouselOverflow() {
   wrap.classList.toggle('has-overflow', track.scrollWidth > track.clientWidth + 4);
 }
 
+let swipeHintTimer = null;
+
+function syncStickyMobileMenuBtn() {
+  const btn = document.querySelector('.page-header .mobile-menu-btn');
+  if (!btn) return;
+  const shouldPin = window.innerWidth <= 900 && (window.scrollY || 0) > 64;
+  btn.classList.toggle('is-pinned', shouldPin);
+  const ph = btn.closest('.page-header');
+  if (ph) ph.classList.toggle('has-pinned-menu', shouldPin);
+}
+
 function dismissSwipeHint() {
+  if (swipeHintTimer) {
+    clearTimeout(swipeHintTimer);
+    swipeHintTimer = null;
+  }
   const el = document.getElementById('swipeHintToast');
   if (!el) return;
   el.classList.add('is-hiding');
-  setTimeout(() => el.remove(), 360);
+  setTimeout(() => el.remove(), 340);
 }
 
-function maybeShowSwipeHint() {
-  try {
-    const isTouchOrNarrow = window.innerWidth <= 900 || (navigator.maxTouchPoints || 0) > 0;
-    if (!isTouchOrNarrow) return;
-    if (sessionStorage.getItem('rasa_swipe_hint_shown') === '1') return;
-    if (document.getElementById('swipeHintToast')) return;
-    sessionStorage.setItem('rasa_swipe_hint_shown', '1');
-    const el = document.createElement('div');
-    el.id = 'swipeHintToast';
-    el.className = 'swipe-hint-toast';
-    el.setAttribute('role', 'status');
-    el.innerHTML = `
-      <span class="swipe-hint-arrows" aria-hidden="true">
-        <span class="sh-arr sh-a1">‹</span>
-        <span class="sh-arr sh-a2">‹</span>
-        <span class="sh-arr sh-a3">‹</span>
-      </span>
-      <span class="swipe-hint-text">با کشیدن انگشت از راست به چپ، منو باز و بسته می‌شود</span>
-    `;
-    el.addEventListener('click', dismissSwipeHint);
-    document.body.appendChild(el);
-    setTimeout(dismissSwipeHint, 4800);
-  } catch { /* ignore */ }
+function showSwipeHint() {
+  const isTouchOrNarrow = window.innerWidth <= 900 || (navigator.maxTouchPoints || 0) > 0;
+  if (!isTouchOrNarrow) return;
+  const existing = document.getElementById('swipeHintToast');
+  if (existing) existing.remove();
+  if (swipeHintTimer) clearTimeout(swipeHintTimer);
+
+  const el = document.createElement('div');
+  el.id = 'swipeHintToast';
+  el.className = 'swipe-hint-toast';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `
+    <span class="swipe-hint-arrows" aria-hidden="true">
+      <span class="sh-arr sh-a1">‹</span>
+      <span class="sh-arr sh-a2">‹</span>
+      <span class="sh-arr sh-a3">‹</span>
+    </span>
+    <span class="swipe-hint-text">با کشیدن انگشت از راست به چپ، منو باز و بسته می‌شود</span>
+  `;
+  el.addEventListener('click', dismissSwipeHint);
+  document.body.appendChild(el);
+  swipeHintTimer = setTimeout(dismissSwipeHint, 3000);
 }
 
 function initDrawerSwipeGesture() {
@@ -2218,6 +2237,9 @@ async function boot() {
     clearSessionState();
   }
   render();
+  if (state.portal === 'admin' || state.portal === 'employee') {
+    showSwipeHint();
+  }
 }
 
 boot();

@@ -697,13 +697,16 @@ def make_handler(app: RasaApplication):
                 providers = conn.execute(
                     "SELECT id, code, name, integration_pattern, auth_scheme, fee_bps, stores_summary, uptime_pct, color_hex, status FROM providers ORDER BY id"
                 ).fetchall()
-                anim_row = conn.execute(
-                    "SELECT value FROM ui_settings WHERE key = 'login_animation_model'"
-                ).fetchone()
-                login_anim = anim_row["value"] if anim_row and anim_row["value"] in {"glass", "flip"} else "glass"
+                ui_rows = {
+                    r["key"]: r["value"]
+                    for r in conn.execute("SELECT key, value FROM ui_settings WHERE key IN ('login_animation_model', 'ui_design_mode')").fetchall()
+                }
+                login_anim = ui_rows.get("login_animation_model") if ui_rows.get("login_animation_model") in {"glass", "flip"} else "glass"
+                design_mode = ui_rows.get("ui_design_mode") if ui_rows.get("ui_design_mode") in {"classic", "modern"} else "classic"
                 resp: dict[str, Any] = {
                     "env": app.settings.env,
                     "login_animation_model": login_anim,
+                    "ui_design_mode": design_mode,
                     "providers": [dict(r) for r in providers],
                     "stats": {
                         "active_providers": sum(1 for r in providers if r["status"] == "active"),
@@ -2116,35 +2119,59 @@ def make_handler(app: RasaApplication):
 
             if method == "GET" and path == "/api/v1/admin/ui-settings":
                 require_permission(principal, "sessions:read")
-                row = conn.execute("SELECT value FROM ui_settings WHERE key = 'login_animation_model'").fetchone()
-                val = row["value"] if row and row["value"] in {"glass", "flip"} else "glass"
-                self._send_json(200, {"login_animation_model": val})
+                ui_rows = {
+                    r["key"]: r["value"]
+                    for r in conn.execute("SELECT key, value FROM ui_settings WHERE key IN ('login_animation_model', 'ui_design_mode')").fetchall()
+                }
+                val = ui_rows.get("login_animation_model") if ui_rows.get("login_animation_model") in {"glass", "flip"} else "glass"
+                design = ui_rows.get("ui_design_mode") if ui_rows.get("ui_design_mode") in {"classic", "modern"} else "classic"
+                self._send_json(200, {"login_animation_model": val, "ui_design_mode": design})
                 return
 
             if method == "PUT" and path == "/api/v1/admin/ui-settings":
                 require_any_permission(principal, "ui:manage", "sessions:revoke")
                 body, _ = self._read_json()
-                reject_unknown_keys(body, frozenset({"login_animation_model"}))
-                val = require_str(body, "login_animation_model", 3, 16).lower()
-                if val not in {"glass", "flip"}:
-                    raise ValueError("مدل انیمیشن انتخاب‌شده معتبر نیست.")
+                reject_unknown_keys(body, frozenset({"login_animation_model", "ui_design_mode"}))
+                if not body:
+                    raise ValueError("هیچ تنظیمی ارسال نشده است.")
+                updated_meta: dict[str, str] = {}
+                if "login_animation_model" in body:
+                    val = require_str(body, "login_animation_model", 3, 16).lower()
+                    if val not in {"glass", "flip"}:
+                        raise ValueError("مدل انیمیشن انتخاب‌شده معتبر نیست.")
+                    updated_meta["login_animation_model"] = val
+                if "ui_design_mode" in body:
+                    design = require_str(body, "ui_design_mode", 5, 16).lower()
+                    if design not in {"classic", "modern"}:
+                        raise ValueError("طرح انتخاب‌شده معتبر نیست.")
+                    updated_meta["ui_design_mode"] = design
+                now_ts = _now_iso()
                 with atomic(conn):
-                    conn.execute(
-                        """
-                        INSERT INTO ui_settings (key, value, updated_at)
-                        VALUES ('login_animation_model', ?, ?)
-                        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-                        """,
-                        (val, _now_iso()),
-                    )
+                    for k, v in updated_meta.items():
+                        conn.execute(
+                            """
+                            INSERT INTO ui_settings (key, value, updated_at)
+                            VALUES (?, ?, ?)
+                            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                            """,
+                            (k, v, now_ts),
+                        )
                     write_audit(
                         conn, actor_id=principal.principal_id, actor_name=principal.display_name,
                         actor_role=principal.role, action="ui_settings_updated",
-                        target_type="ui_settings", target_id="login_animation_model",
+                        target_type="ui_settings", target_id=",".join(sorted(updated_meta.keys())),
                         outcome="success", level="info", ip_address=ip, request_id=rid,
-                        metadata={"login_animation_model": val},
+                        metadata=updated_meta,
                     )
-                self._send_json(200, {"ok": True, "login_animation_model": val})
+                ui_rows = {
+                    r["key"]: r["value"]
+                    for r in conn.execute("SELECT key, value FROM ui_settings WHERE key IN ('login_animation_model', 'ui_design_mode')").fetchall()
+                }
+                self._send_json(200, {
+                    "ok": True,
+                    "login_animation_model": ui_rows.get("login_animation_model", "glass"),
+                    "ui_design_mode": ui_rows.get("ui_design_mode", "classic"),
+                })
                 return
 
             if method == "GET" and path == "/api/v1/admin/sessions/policies":

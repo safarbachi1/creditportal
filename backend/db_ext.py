@@ -329,6 +329,10 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
         "INSERT OR IGNORE INTO ui_settings (key, value, updated_at) VALUES ('login_animation_model', 'glass', ?)",
         (now_sp,),
     )
+    conn.execute(
+        "INSERT OR IGNORE INTO ui_settings (key, value, updated_at) VALUES ('ui_design_mode', 'classic', ?)",
+        (now_sp,),
+    )
 
     # Keep seeded system roles synced with any newly added permission keys.
     for role_id, default_perms in ROLE_PERMISSIONS.items():

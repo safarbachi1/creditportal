@@ -809,6 +809,7 @@ function renderSessionsAdmin(state, perms) {
   const l2PolicyMin = policies.find((p) => p.group === 'level2_admins')?.timeout_minutes ?? 10;
   const saPolicyMin = policies.find((p) => p.role === 'superadmin')?.timeout_minutes ?? 10;
   const loginAnim = state.publicData?.login_animation_model === 'flip' ? 'flip' : 'glass';
+  const uiDesignMode = state.publicData?.ui_design_mode === 'modern' ? 'modern' : 'classic';
 
   return `
     <div class="stack">
@@ -833,6 +834,43 @@ function renderSessionsAdmin(state, perms) {
       </div>
 
       ${canUiManage ? `
+        <div class="card card-pad">
+          <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <div>
+              <h3 class="card-title">تنظیمات نمایش و قالب کل سامانه</h3>
+              <p class="card-subtitle">انتخاب طرح ظاهری یکپارچه برای صفحه اصلی، ورود، پنل کارکنان، پنل مدیران و درگاه وب‌سرویس</p>
+            </div>
+            <span class="badge ${uiDesignMode === 'modern' ? 'badge-success' : 'badge-primary'}">طرح فعال: ${uiDesignMode === 'modern' ? 'طرح مدرن (تعاملی)' : 'طرح کلاسیک (رسمی)'}</span>
+          </div>
+          <div class="anim-picker-grid">
+            <div class="anim-picker-card ${uiDesignMode === 'classic' ? 'is-active' : ''}">
+              <div class="row-between">
+                <div class="fw-700 text-sm">طرح کلاسیک</div>
+                ${uiDesignMode === 'classic' ? badge('فعال', 'badge-success') : ''}
+              </div>
+              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
+                نمای قبلی، ساده و رسمی در صفحه اصلی و تمامی داشبوردهای مدیریتی و کارکنان با تمرکز بر خوانایی و سبکی.
+              </div>
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm ${uiDesignMode === 'classic' ? 'btn-success' : 'btn-primary'}" data-action="save-ui-design" data-design="classic">${uiDesignMode === 'classic' ? 'انتخاب‌شده' : 'فعال‌سازی طرح کلاسیک'}</button>
+              </div>
+            </div>
+
+            <div class="anim-picker-card ${uiDesignMode === 'modern' ? 'is-active' : ''}">
+              <div class="row-between">
+                <div class="fw-700 text-sm">طرح مدرن (تعاملی و بنتو)</div>
+                ${uiDesignMode === 'modern' ? badge('فعال', 'badge-success') : ''}
+              </div>
+              <div class="text-xs text-muted" style="margin:6px 0 10px;line-height:1.7;">
+                طرح جدید و یکپارچه برای کل سامانه شامل کارت اعتباری سه‌بعدی، شبیه‌ساز اقساط، فیلتر پذیرندگان، جستجوی سوالات متداول و کارت‌های مدرن بنتو در تمام داشبوردها.
+              </div>
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm ${uiDesignMode === 'modern' ? 'btn-success' : 'btn-primary'}" data-action="save-ui-design" data-design="modern">${uiDesignMode === 'modern' ? 'انتخاب‌شده' : 'فعال‌سازی طرح مدرن'}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="card card-pad">
           <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
             <div>

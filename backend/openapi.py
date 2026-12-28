@@ -110,8 +110,8 @@ def build_openapi_spec() -> dict[str, Any]:
             "/admin/sessions/revoke-others": {"post": {"tags": ["Admin Sessions"], "summary": "Revoke all sessions except current"}},
             "/admin/sessions/{id}/revoke": {"post": {"tags": ["Admin Sessions"], "summary": "Revoke specific session"}},
             "/admin/ui-settings": {
-                "get": {"tags": ["Admin UI"], "summary": "Get global UI settings (login_animation_model)"},
-                "put": {"tags": ["Admin UI"], "summary": "Select login card animation model (glass | flip)"},
+                "get": {"tags": ["Admin UI"], "summary": "Get global UI settings (login_animation_model, ui_design_mode)"},
+                "put": {"tags": ["Admin UI"], "summary": "Update login_animation_model (glass | flip) and/or ui_design_mode (classic | modern)"},
             },
             "/admin/security-controls": {"get": {"tags": ["Admin Security"], "summary": "List STRIDE/ASVS security control matrix"}},
             "/admin/audit": {"get": {"tags": ["Admin Security"], "summary": "Read append-only audit log"}},

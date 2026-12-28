@@ -178,7 +178,268 @@ function getProviderMeta(p) {
   return { ...base, feeBps, monthlyRate };
 }
 
+function renderDailyCardClassic(todayData, compact = false) {
+  const t = todayData?.today;
+  const todayEvents = todayData?.today_events || [];
+  const ev = todayData?.nearest_event;
+  const h = todayData?.hadith;
+  if (!t) return '';
+  const hijriLabel = getLiveHijriLabel();
+  const clockLabel = getLiveClockLabel(t.time_hms);
+
+  return `
+    <div class="daily-card ${compact ? 'daily-card-ribbon' : ''}">
+      <div class="daily-main-row">
+        <div class="daily-jalali" id="liveJalaliLabel">${escapeHtml(toFa(t.jalali_label))}</div>
+        <div class="daily-dates-row">
+          <span class="daily-date-chip">${escapeHtml(toFa(t.gregorian_label))}</span>
+          ${hijriLabel ? `<span class="daily-date-chip">${escapeHtml(hijriLabel)}</span>` : ''}
+        </div>
+        <span class="daily-clock">
+          <span class="daily-clock-dot"></span>
+          <span id="liveTehranClock">${escapeHtml(clockLabel)}</span>
+        </span>
+      </div>
+      ${(todayEvents.length || ev || h) ? `
+        <div class="daily-sub-row">
+          ${todayEvents.length ? todayEvents.map((te) => `
+            <span class="daily-event today">
+              <span>${escapeHtml(te.title)}</span>
+              ${te.is_holiday ? `<span class="daily-event-badge">تعطیل</span>` : ''}
+            </span>
+          `).join('') : (ev ? `
+            <span class="daily-event">
+              <span>نزدیک‌ترین مناسبت: <strong>${escapeHtml(ev.title)}</strong> (${escapeHtml(toFa(ev.date_label))})</span>
+              <span class="daily-event-badge tnum">${ev.days_until === 0 ? 'امروز' : `${toFa(ev.days_until)} روز دیگر`}</span>
+            </span>
+          ` : '')}
+          ${h ? `
+            <span class="daily-hadith-inline">
+              «${escapeHtml(h.text)}» <span class="daily-hadith-src">— ${escapeHtml(h.source)}</span>
+            </span>
+          ` : ''}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function renderHeroCardStageClassic() {
+  return `
+    <div class="hero-stage" id="heroScenarioStage" data-stage="1">
+      <div class="hero-wallet-scene">
+        <div class="hero-scenario-chip" id="heroScenarioChip">
+          <span class="hsc-dot"></span>
+          <span id="heroScenarioText">گام ۱ · انتخاب پذیرنده و سبد خرید</span>
+        </div>
+
+        <div class="hero-wallet-back"></div>
+        <div class="hero-credit-card">
+          <div class="hero-card-sheen"></div>
+          <div class="hero-card-top">
+            <div class="hero-card-brand">
+              <span class="hero-card-chip"></span>
+              <div>
+                <div class="hero-card-title">کارت اعتبار سازمانی</div>
+                <div class="hero-card-sub">سامانه رفاهی رسا</div>
+              </div>
+            </div>
+            <span class="hero-card-pill" id="heroCardPill">انتخاب پذیرنده</span>
+          </div>
+          <div class="hero-card-number-wrap">
+            <div class="hero-card-number id-ltr">۶۲۱۹ ۸۶۱۰ •••• ۹۱۰۴</div>
+          </div>
+          <div class="hero-card-foot">
+            <span class="hero-prov-pills">
+              <span class="hp-tag hp-tara">تارا</span>
+              <span class="hp-tag hp-dgp">دیجی‌پی</span>
+              <span class="hp-tag hp-nsb">نسیبا</span>
+            </span>
+            <span class="id-ltr">۱۴۰۶/۱۲</span>
+          </div>
+        </div>
+        <div class="hero-wallet-pocket">
+          <span class="hero-pocket-label">کیف اعتبار یکپارچه رسا</span>
+        </div>
+      </div>
+
+      <div class="hero-flow-strip">
+        <div class="hero-flow-rail"><div class="hero-flow-beam" id="heroFlowBeam"></div></div>
+        <div class="hero-flow-steps">
+          <button type="button" class="hf-step hf-1" data-action="hero-set-stage" data-stage="1"><span class="hf-dot">۱</span><span>انتخاب</span></button>
+          <button type="button" class="hf-step hf-2" data-action="hero-set-stage" data-stage="2"><span class="hf-dot">۲</span><span>رزرو</span></button>
+          <button type="button" class="hf-step hf-3" data-action="hero-set-stage" data-stage="3"><span class="hf-dot">۳</span><span>تایید</span></button>
+          <button type="button" class="hf-step hf-4" data-action="hero-set-stage" data-stage="4"><span class="hf-dot">۴</span><span>تحویل</span></button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderLandingClassic(state) {
+  const pub = state.publicData || {};
+  const providers = pub.providers || [];
+  const faqs = state.supportPublic?.quick_faqs || [];
+  const openFaqId = state.landingOpenFaq;
+
+  const providerFriendly = {
+    tara: 'خرید حضوری و آنلاین از فروشگاه‌های زنجیره‌ای، پوشاک، لوازم دیجیتال و خدمات درمانی.',
+    digipay: 'خرید اعتباری اقساطی از دیجی‌کالا و شبکه پذیرندگان طرف قرارداد.',
+    nesiba: 'بهره‌مندی از خدمات رفاهی، بیمه، گردشگری و فروشگاه‌های همکار.',
+  };
+
+  return `
+    <section class="landing-hero">
+      <div class="container">
+        <div class="landing-hero-grid">
+          <div class="anim-up">
+            <div class="hero-kicker">درگاه رفاهی کارکنان سازمان رسا</div>
+            <h1 class="hero-title-lg">
+              دسترسی ساده و یکپارچه به <span>اعتبارات رفاهی</span>
+            </h1>
+            <p class="hero-lead">
+              مشاهده مانده اعتبار، انتخاب فروشگاه‌های طرف قرارداد، پیگیری خریدها و برنامه اقساط شما در یک محیط منظم و شفاف.
+            </p>
+            <div class="row" style="flex-wrap:wrap;gap:10px;">
+              <button type="button" class="btn btn-primary btn-lg" data-action="nav" data-portal="login-employee">
+                ${icon('wallet')} ورود به پنل کارکنان
+              </button>
+              <button type="button" class="btn btn-outline btn-lg" data-action="nav" data-portal="login-admin">
+                ${icon('building')} پنل مدیران
+              </button>
+            </div>
+            <div class="text-xs text-muted" style="margin-top:10px;">
+              عضویت و فعال‌سازی اعتبار برای کارکنان تاییدشده سازمان رسا فراهم است.
+            </div>
+          </div>
+
+          ${renderHeroCardStageClassic()}
+        </div>
+        ${renderDailyCardClassic(state.todayData, true)}
+      </div>
+    </section>
+
+    <section class="section-pad">
+      <div class="container">
+        <div class="section-head anim-up">
+          <h2 class="section-h2">نحوه استفاده از سامانه</h2>
+          <p class="card-subtitle">مراحل دریافت و استفاده از اعتبار خرید در سه گام کوتاه</p>
+        </div>
+        <div class="steps-flow-wrap">
+          <div class="steps-track" aria-hidden="true">
+            <div class="steps-track-fill"></div>
+          </div>
+          <div class="grid-3 steps-flow-grid">
+            <div class="step-card step-flow-1">
+              <div class="step-card-head">
+                <div class="step-num-pill">۰۱</div>
+                <span class="step-status-label">شروع</span>
+              </div>
+              <div class="fw-700" style="font-size:14.2px;margin-bottom:3px;">ثبت‌نام و تایید عضویت</div>
+              <div class="text-xs text-muted" style="line-height:1.7;">درخواست عضویت خود را ثبت کنید تا پس از تایید منابع انسانی، حساب اعتباری فعال شود.</div>
+            </div>
+            <div class="step-card step-flow-2">
+              <div class="step-card-head">
+                <div class="step-num-pill">۰۲</div>
+                <span class="step-status-label">خرید</span>
+              </div>
+              <div class="fw-700" style="font-size:14.2px;margin-bottom:3px;">انتخاب تامین‌کننده و خرید</div>
+              <div class="text-xs text-muted" style="line-height:1.7;">از میان تامین‌کنندگان طرف قرارداد، سهمیه مجاز خود را مشاهده و خرید را آغاز نمایید.</div>
+            </div>
+            <div class="step-card step-flow-3">
+              <div class="step-card-head">
+                <div class="step-num-pill">۰۳</div>
+                <span class="step-status-label">پیگیری</span>
+              </div>
+              <div class="fw-700" style="font-size:14.2px;margin-bottom:3px;">پیگیری اقساط و پشتیبانی</div>
+              <div class="text-xs text-muted" style="line-height:1.7;">تاریخ سررسید اقساط، سوابق خرید و پاسخ درخواست‌های پشتیبانی همیشه در دسترس شماست.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-pad">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-h2">تامین‌کنندگان طرف قرارداد</h2>
+          <p class="card-subtitle">خدمات اعتباری قابل دسترس از طریق کارتابل کارکنان</p>
+        </div>
+        <div class="prov-carousel-wrap" id="provCarouselWrap">
+          <button type="button" class="prov-scroll-btn prov-scroll-prev" data-action="prov-scroll" data-dir="right" aria-label="قبلی">
+            ${icon('arrowRight', 'icon-sm')}
+          </button>
+          <div class="prov-carousel-track providers-spotlight-grid" id="provCarouselTrack">
+            ${providers.map((p, idx) => `
+              <div class="provider-fade-card prov-fade-${(idx % 3) + 1}">
+                <div class="row-between" style="margin-bottom:6px;">
+                  <div class="fw-700" style="font-size:14.2px;">${escapeHtml(p.name)}</div>
+                  <span class="badge badge-success prov-live-badge"><span class="prov-pulse-dot"></span>فعال</span>
+                </div>
+                <div class="text-xs text-muted" style="line-height:1.7;">
+                  ${escapeHtml(providerFriendly[p.id] || p.stores_summary || '')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <button type="button" class="prov-scroll-btn prov-scroll-next" data-action="prov-scroll" data-dir="left" aria-label="بعدی">
+            ${icon('arrowLeft', 'icon-sm')}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    ${faqs.length ? `
+      <section class="section-pad">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="section-h2">پرسش‌های متداول کارکنان</h2>
+            <p class="card-subtitle">برای مشاهده پاسخ، نشانگر را روی هر سوال نگه دارید یا کلیک کنید</p>
+          </div>
+          <div class="faq-grid-modern">
+            ${faqs.slice(0, 6).map((f) => `
+              <div class="faq-modern-card ${openFaqId === f.id ? 'open' : ''}">
+                <button type="button" class="faq-modern-btn" data-action="landing-toggle-faq" data-id="${f.id}">
+                  <span class="faq-modern-title">
+                    <span class="faq-cat-pill">${escapeHtml(f.category || 'عمومی')}</span>
+                    <span>${escapeHtml(f.question)}</span>
+                  </span>
+                  ${icon('chevronDown', 'sb-chevron')}
+                </button>
+                <div class="faq-modern-collapse">
+                  <div class="faq-modern-body" id="landingFaqBody-${f.id}">
+                    ${escapeHtml(f.answer || state.landingFaqAnswers?.[f.id] || 'برای مشاهده پاسخ کلیک کنید.')}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </section>
+    ` : ''}
+
+    <footer class="site-footer">
+      <div class="container row-between" style="gap:10px;">
+        <div class="row" style="gap:10px;flex-wrap:wrap;">
+          <strong style="color:var(--text);">سامانه اعتبار و خدمات رفاهی رسا</strong>
+          <span class="text-xs text-muted">· ساعات پاسخگویی: شنبه تا چهارشنبه ۰۸:۳۰ تا ۱۷:۰۰</span>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="login-employee">پنل کارکنان</button>
+          <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="login-admin">پنل مدیران</button>
+          <button type="button" class="btn btn-sm btn-outline" data-action="nav" data-portal="sandbox">درگاه وب‌سرویس</button>
+        </div>
+      </div>
+    </footer>
+  `;
+}
+
 export function renderLanding(state) {
+  const mode = state.publicData?.ui_design_mode === 'modern' ? 'modern' : 'classic';
+  return mode === 'modern' ? renderLandingModern(state) : renderLandingClassic(state);
+}
+
+function renderLandingModern(state) {
   const pub = state.publicData || {};
   const providers = pub.providers || [];
   const faqs = state.supportPublic?.quick_faqs || [];

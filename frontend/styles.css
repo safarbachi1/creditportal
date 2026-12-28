@@ -3455,3 +3455,200 @@ html[data-theme="dark"] .lp-sel-pill.active { color: #0b141a; }
   .lp-steps-grid, .lp-prov-grid, .lp-faq-grid { grid-template-columns: 1fr; }
   .lp-section { padding: 28px 0; }
 }
+
+/* =========================================================================
+   System-Wide Modern Bento Mode (html[data-design="modern"])
+   Applies cohesively across ALL pages, logins, dashboards, tables & modals.
+   ========================================================================= */
+html[data-design="modern"][data-theme="light"] {
+  --bg: #f3f8f7;
+  --surface: #ffffff;
+  --surface-alt: #eef6f4;
+  --surface-hover: #e5f2ef;
+  --topbar-bg: rgba(255, 255, 255, 0.88);
+  --topbar-border: rgba(15, 118, 110, 0.14);
+  --border: rgba(15, 118, 110, 0.12);
+  --border-strong: rgba(15, 118, 110, 0.24);
+  --shadow-xs: 0 4px 16px rgba(15, 23, 42, 0.045);
+  --shadow-sm: 0 10px 28px rgba(15, 118, 110, 0.08);
+  --shadow-md: 0 18px 42px rgba(15, 118, 110, 0.12);
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+}
+html[data-design="modern"][data-theme="dark"] {
+  --bg: #071116;
+  --surface: #0e1c23;
+  --surface-alt: #13252f;
+  --surface-hover: #19313e;
+  --topbar-bg: rgba(14, 28, 35, 0.88);
+  --topbar-border: rgba(94, 234, 212, 0.16);
+  --border: rgba(94, 234, 212, 0.14);
+  --border-strong: rgba(94, 234, 212, 0.28);
+  --shadow-xs: 0 4px 16px rgba(0, 0, 0, 0.34);
+  --shadow-sm: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 20px 44px rgba(0, 0, 0, 0.52);
+}
+
+/* Ambient Canvas across workspaces & logins */
+html[data-design="modern"] body {
+  background-image:
+    radial-gradient(ellipse 760px 420px at 88% 0%, rgba(13, 148, 136, 0.09), transparent 70%),
+    radial-gradient(ellipse 640px 380px at 8% 100%, rgba(2, 132, 199, 0.07), transparent 70%);
+  background-attachment: fixed;
+}
+html[data-design="modern"] .topbar {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
+}
+html[data-design="modern"] .brand-mark {
+  border-radius: 13px;
+  box-shadow: 0 8px 20px rgba(13, 148, 136, 0.3);
+}
+
+/* Modern Bento Cards & KPIs across Admin / Employee / Sandbox */
+html[data-design="modern"] .card {
+  border-radius: 20px;
+  border-color: var(--border);
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+html[data-design="modern"] .kpi-card {
+  border-radius: 19px;
+  border-color: var(--border);
+  box-shadow: var(--shadow-xs);
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+html[data-design="modern"] .kpi-card::before {
+  content: "";
+  position: absolute;
+  top: 0; right: 0; left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, rgba(13, 148, 136, 0.85), rgba(5, 150, 105, 0.35), transparent);
+}
+html[data-design="modern"] .kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--primary-soft-border);
+}
+html[data-design="modern"] .kpi-icon {
+  border-radius: 12px;
+}
+
+/* Modern Workspace Sidebars (Admin / Employee / Sandbox) */
+html[data-design="modern"] .ws-sidebar {
+  background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
+  border-left-color: var(--border);
+}
+html[data-design="modern"] .sb-card {
+  border-radius: 15px;
+  border-color: var(--border);
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.03);
+}
+html[data-design="modern"] .sb-item.active,
+html[data-design="modern"] .sb-direct.active {
+  background: linear-gradient(90deg, var(--primary-soft), rgba(13, 148, 136, 0.04));
+  border-radius: 12px;
+  box-shadow: inset -3px 0 0 var(--primary-bright);
+}
+html[data-design="modern"] .session-timer-box {
+  border-radius: 14px;
+  border-color: var(--border);
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.06);
+}
+
+/* Modern Buttons, Inputs & Pill Filters */
+html[data-design="modern"] .btn {
+  border-radius: 12px;
+}
+html[data-design="modern"] .btn-primary {
+  background: linear-gradient(135deg, #0f766e, #059669);
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.22);
+}
+html[data-design="modern"] .btn-primary:hover {
+  box-shadow: 0 12px 26px rgba(15, 118, 110, 0.3);
+  transform: translateY(-1px);
+}
+html[data-design="modern"] .pill {
+  border-radius: 999px;
+  transition: all 0.16s ease;
+}
+html[data-design="modern"] .pill.active {
+  background: linear-gradient(135deg, #0f766e, #0d9488);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 5px 14px rgba(15, 118, 110, 0.22);
+}
+html[data-design="modern"] .input,
+html[data-design="modern"] .select,
+html[data-design="modern"] .textarea {
+  border-radius: 12px;
+  border-color: var(--border-strong);
+}
+html[data-design="modern"] .input:focus,
+html[data-design="modern"] .select:focus,
+html[data-design="modern"] .textarea:focus {
+  border-color: var(--primary-bright);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+/* Modern Tables */
+html[data-design="modern"] .table th {
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border-strong);
+}
+html[data-design="modern"] .table tbody tr {
+  transition: background-color 0.14s ease;
+}
+html[data-design="modern"] .table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+/* Modern Modals & Split-Screen Login Gates */
+html[data-design="modern"] .modal-panel {
+  border-radius: 22px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+html[data-design="modern"] .split-auth-visual {
+  background:
+    radial-gradient(ellipse 460px 340px at 80% 15%, rgba(56, 189, 248, 0.22), transparent 70%),
+    linear-gradient(155deg, #0b2229 0%, #0f5e54 52%, #059669 100%);
+}
+html[data-design="modern"] .split-auth-card,
+html[data-design="modern"] .auth-card {
+  border-radius: 24px;
+  box-shadow: var(--shadow-md);
+  border-color: var(--border);
+}
+
+/* Modern Virtual Card in Employee Portal */
+html[data-design="modern"] .virtual-card {
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 300px 220px at 85% 20%, rgba(110, 231, 183, 0.22), transparent 70%),
+    linear-gradient(135deg, #0b1f29 0%, #0f4f46 56%, #059669 100%);
+  box-shadow: 0 22px 46px rgba(15, 79, 70, 0.28);
+}
+
+/* Modern Floating Dock Buttons & Picker Cards */
+html[data-design="modern"] .anim-picker-card {
+  border-radius: 16px;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+html[data-design="modern"] .anim-picker-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-xs);
+}
+html[data-design="modern"] .page-header h1 {
+  letter-spacing: -0.015em;
+}
+@media (max-width: 900px) {
+  html[data-design="modern"] .topbar {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

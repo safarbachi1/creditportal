@@ -14,7 +14,7 @@ import {
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
-const MOD_VER = '31';
+const MOD_VER = '32';
 const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
 const lazyPending = {};
 const LAZY_IMPORTERS = {
@@ -86,6 +86,20 @@ function loadTheme() {
     return t === 'dark' ? 'dark' : 'light';
   } catch {
     return 'light';
+  }
+}
+
+function applyDesignMode(mode) {
+  const m = mode === 'modern' ? 'modern' : 'classic';
+  document.documentElement.setAttribute('data-design', m);
+  try { localStorage.setItem('rasa_design', m); } catch { /* ignore */ }
+}
+
+function loadSavedDesignMode() {
+  try {
+    return localStorage.getItem('rasa_design') === 'modern' ? 'modern' : 'classic';
+  } catch {
+    return 'classic';
   }
 }
 
@@ -265,6 +279,7 @@ function renderWidgets() {
 function render() {
   destroyCharts();
   applyTheme(state.theme);
+  applyDesignMode(state.publicData?.ui_design_mode || loadSavedDesignMode());
   applyA11yToDocument(state.a11y);
   document.body.classList.toggle('sidebar-mobile-open', Boolean(state.sidebarOpen));
   renderTopNav();
@@ -428,6 +443,7 @@ async function loadPublicData() {
       apiRequest('GET', '/api/v1/public/org-units'),
     ]);
     state.publicData = pub;
+    applyDesignMode(pub?.ui_design_mode || 'classic');
     state.supportPublic = sup;
     state.todayData = td;
     state.orgUnits = ou?.units || [];
@@ -563,8 +579,16 @@ async function loadAdminTab(tab) {
       ]);
       state.adminSessions = ss.sessions || [];
       state.adminSessionPolicies = sp.policies || [];
-      if (state.publicData) state.publicData.login_animation_model = us.login_animation_model || 'glass';
-      else state.publicData = { login_animation_model: us.login_animation_model || 'glass' };
+      if (state.publicData) {
+        state.publicData.login_animation_model = us.login_animation_model || 'glass';
+        state.publicData.ui_design_mode = us.ui_design_mode === 'modern' ? 'modern' : 'classic';
+      } else {
+        state.publicData = {
+          login_animation_model: us.login_animation_model || 'glass',
+          ui_design_mode: us.ui_design_mode === 'modern' ? 'modern' : 'classic',
+        };
+      }
+      applyDesignMode(state.publicData.ui_design_mode);
       const mePol = state.adminSessionPolicies.find((p) => p.role === state.user?.role);
       if (mePol) state.sessionTimeoutMin = mePol.timeout_minutes;
       const curSes = state.adminSessions.find((s) => s.current);
@@ -1348,6 +1372,14 @@ document.addEventListener('click', async (ev) => {
       });
       toast(`مهلت نقش به ${toFa(res.timeout_minutes)} دقیقه تغییر کرد.`);
       await loadAdminTab('sessions_admin');
+    } else if (a === 'save-ui-design') {
+      const design = btn.dataset.design === 'modern' ? 'modern' : 'classic';
+      const res = await apiRequest('PUT', '/api/v1/admin/ui-settings', { ui_design_mode: design });
+      if (!state.publicData) state.publicData = {};
+      state.publicData.ui_design_mode = res.ui_design_mode;
+      applyDesignMode(res.ui_design_mode);
+      toast(design === 'modern' ? 'طرح مدرن روی کل سامانه فعال شد.' : 'طرح کلاسیک روی کل سامانه فعال شد.');
+      render();
     } else if (a === 'save-login-anim') {
       const model = btn.dataset.model === 'flip' ? 'flip' : 'glass';
       const res = await apiRequest('PUT', '/api/v1/admin/ui-settings', { login_animation_model: model });

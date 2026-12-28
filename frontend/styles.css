@@ -2880,6 +2880,127 @@ html, body, .shell { overflow-x: clip; }
   .float-panel-right { right: 10px; left: 10px; width: auto; bottom: calc(174px + env(safe-area-inset-bottom, 0px)); }
   .modal-panel { width: calc(100vw - 16px) !important; max-height: calc(100vh - 28px); margin: 0 auto; }
 }
+/* =========================================================================
+   Global Compact Tables, Mobile Card-Rows & Hover/Tap Detail Notification
+   ========================================================================= */
+.table th {
+  padding: 8px 10px !important;
+  font-size: 11.6px !important;
+  white-space: nowrap;
+}
+.table td {
+  padding: 7px 10px !important;
+  font-size: 12.2px;
+  vertical-align: middle;
+}
+.cell-ellipsis {
+  max-width: 195px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-actions {
+  gap: 4px !important;
+  flex-wrap: nowrap;
+}
+.compact-actions .btn-sm {
+  padding: 4px 7px;
+  font-size: 11px;
+}
+.emp-hover-row { cursor: pointer; transition: background 0.12s ease; }
+.emp-hover-row:hover { background: var(--surface-hover); }
+
+.emp-mobile-list { display: none; flex-direction: column; }
+.emp-mobile-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; font-size: 11px; font-weight: 700;
+  color: var(--text-soft); background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+.emp-mobile-row {
+  font-family: var(--font); width: 100%; border: none; background: var(--surface);
+  border-bottom: 1px solid var(--row-sep);
+  padding: 10px 12px; min-height: 54px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  text-align: right; cursor: pointer;
+}
+.emp-mobile-row:active { background: var(--surface-hover); }
+.emp-mr-main { min-width: 0; flex: 1; }
+.emp-mr-name { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.emp-mr-sub { font-size: 11px; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.emp-mr-meta { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.emp-mr-limit { font-size: 11px; font-weight: 700; color: var(--primary); }
+
+@media (max-width: 640px) {
+  .emp-desktop-wrap { display: none !important; }
+  .emp-mobile-list { display: flex; }
+}
+
+.row-detail-sheet {
+  position: fixed;
+  left: 12px; right: 12px;
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  z-index: 9992;
+  max-width: 440px;
+  margin: 0 auto;
+  background: rgba(15, 23, 42, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  border-radius: 16px;
+  padding: 14px 15px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(12px);
+  animation: rdsUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes rdsUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rds-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  margin-bottom: 10px;
+}
+.rds-title { font-size: 14px; font-weight: 800; color: #6ee7b7; }
+.rds-sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+.rds-close {
+  border: none; background: rgba(255, 255, 255, 0.1); color: #e2e8f0;
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 13px;
+}
+.rds-grid {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 11.5px; margin-bottom: 12px;
+}
+.rds-kv {
+  display: flex; justify-content: space-between; gap: 8px;
+  padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rds-kv span:first-child { color: #94a3b8; }
+.rds-kv span:last-child { font-weight: 700; }
+.rds-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.row-hover-notif {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translate(-50%, 10px);
+  z-index: 9985;
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 11.5px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  opacity: 0;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.row-hover-notif.show { opacity: 1; transform: translate(-50%, 0); }
+
 @media (max-width: 480px) {
   .brand-title { display: none; }
 }

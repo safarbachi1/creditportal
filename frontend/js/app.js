@@ -1020,6 +1020,12 @@ document.addEventListener('click', async (ev) => {
           <div class="grid-2"><div class="field"><label class="label">سیاست</label><select id="aePolicy" class="select">${pols.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${formatToman(p.max_limit_toman)})</option>`).join('')}</select></div><div class="field"><label class="label">سقف (تومان)</label><input id="aeLimit" class="input tnum" type="number" min="1000000" value="60000000" required /></div></div>
         </form>
       `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="addEmpForm" class="btn btn-primary">ثبت</button>`);
+    } else if (a === 'close-row-detail') {
+      const sh = document.getElementById('rowDetailSheet');
+      if (sh) sh.remove();
+    } else if (a === 'emp-detail-sheet') {
+      const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
+      if (emp) openEmpDetailSheet(emp);
     } else if (a === 'open-edit-emp-modal') {
       const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
       if (emp) openModalObj(buildEditEmpModal(emp, state.adminPolicies, state.orgUnits));
@@ -2161,6 +2167,82 @@ function showSwipeHint() {
   swipeHintTimer = setTimeout(dismissSwipeHint, 3000);
 }
 
+function closeRowDetailSheet() {
+  const el = document.getElementById('rowDetailSheet');
+  if (el) el.remove();
+}
+
+function openEmpDetailSheet(e) {
+  closeRowDetailSheet();
+  const perms = new Set(state.user?.permissions || []);
+  const el = document.createElement('div');
+  el.id = 'rowDetailSheet';
+  el.className = 'row-detail-sheet';
+  el.innerHTML = `
+    <div class="rds-head">
+      <div>
+        <div class="rds-title">${escapeHtml(e.full_name)}</div>
+        <div class="rds-sub">${escapeHtml(e.department)} · ${escapeHtml(e.policy_name)}</div>
+      </div>
+      <button type="button" class="rds-close" data-action="close-row-detail" aria-label="بستن">✕</button>
+    </div>
+    <div class="rds-grid tnum">
+      <div class="rds-kv"><span>کد ملی (ماسک)</span><span class="mono">${escapeHtml(e.national_id_masked)}</span></div>
+      <div class="rds-kv"><span>موبایل (ماسک)</span><span class="mono">${escapeHtml(e.mobile_masked)}</span></div>
+      <div class="rds-kv"><span>شناسه ۱۶ رقمی رسا</span><span class="mono">${escapeHtml(e.rasa_id)}</span></div>
+      <div class="rds-kv"><span>سقف مصوب</span><span>${formatExactToman(e.total_limit_toman)}</span></div>
+      <div class="rds-kv"><span>مانده قابل استفاده</span><span style="color:#6ee7b7;">${formatExactToman(e.available_toman)}</span></div>
+      <div class="rds-kv"><span>مصرف / رزرو</span><span>${formatExactToman(e.used_toman || 0)} / ${formatExactToman(e.reserved_toman || 0)}</span></div>
+      <div class="rds-kv"><span>بدهی فعلی</span><span>${formatExactToman(e.debt_toman || 0)}</span></div>
+      <div class="rds-kv"><span>Google Auth</span><span>${e.totp_enabled ? 'فعال' : 'غیرفعال'}</span></div>
+    </div>
+    <div class="rds-actions">
+      ${e.status === 'pending' && perms.has('employees:approve') ? `<button type="button" class="btn btn-sm btn-success" data-action="emp-lifecycle" data-op="approve" data-id="${escapeHtml(e.id)}">تایید عضویت</button>` : ''}
+      ${perms.has('employees:allocate') && e.status !== 'exited' ? `<button type="button" class="btn btn-sm btn-primary" data-action="open-alloc-modal" data-id="${escapeHtml(e.id)}">سهمیه‌بندی</button>` : ''}
+      ${perms.has('employees:edit') ? `<button type="button" class="btn btn-sm btn-outline" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);" data-action="open-emp-totp-modal" data-id="${escapeHtml(e.id)}">${e.totp_enabled ? 'گوگل فعال' : 'دوعاملی'}</button>` : ''}
+      ${perms.has('employees:edit') ? `<button type="button" class="btn btn-sm btn-outline" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);" data-action="open-edit-emp-modal" data-id="${escapeHtml(e.id)}">ویرایش</button>` : ''}
+      ${e.status === 'active' && perms.has('employees:suspend') ? `<button type="button" class="btn btn-sm btn-soft-warn" data-action="emp-lifecycle" data-op="suspend" data-id="${escapeHtml(e.id)}">تعلیق</button>` : ''}
+      ${e.status === 'suspended' && perms.has('employees:reactivate') ? `<button type="button" class="btn btn-sm btn-success" data-action="emp-lifecycle" data-op="reactivate" data-id="${escapeHtml(e.id)}">فعال‌سازی</button>` : ''}
+      ${(e.status === 'active' || e.status === 'suspended') && perms.has('employees:exit') ? `<button type="button" class="btn btn-sm btn-soft-danger" data-action="emp-lifecycle" data-op="exit" data-id="${escapeHtml(e.id)}">خروج</button>` : ''}
+      ${perms.has('employees:delete') ? `<button type="button" class="btn btn-sm btn-danger" data-action="del-emp" data-id="${escapeHtml(e.id)}">حذف</button>` : ''}
+    </div>
+  `;
+  document.body.appendChild(el);
+  // Auto-close sheet when any action button inside it triggers
+  el.querySelectorAll('.rds-actions button').forEach((b) => {
+    b.addEventListener('click', () => setTimeout(closeRowDetailSheet, 80));
+  });
+}
+
+function initRowHoverNotif() {
+  let hoverEl = null;
+  document.addEventListener('pointerenter', (ev) => {
+    if (window.innerWidth <= 900 || !ev.target || !ev.target.closest) return;
+    const tr = ev.target.closest('tr[data-row-emp]');
+    if (!tr) return;
+    const emp = state.adminEmployees.find((x) => x.id === tr.dataset.rowEmp);
+    if (!emp) return;
+    if (!hoverEl) {
+      hoverEl = document.createElement('div');
+      hoverEl.id = 'rowHoverNotif';
+      hoverEl.className = 'row-hover-notif';
+      document.body.appendChild(hoverEl);
+    }
+    hoverEl.innerHTML = `
+      <strong style="color:#6ee7b7;">${escapeHtml(emp.full_name)}</strong>
+      <span> · ${escapeHtml(emp.department)} · ${escapeHtml(emp.policy_name)}</span>
+      <span class="mono" style="opacity:.85;"> · ملی: ${escapeHtml(emp.national_id_masked)} · مصرف: ${formatExactToman(emp.used_toman || 0)} · رزرو: ${formatExactToman(emp.reserved_toman || 0)}</span>
+    `;
+    hoverEl.classList.add('show');
+  }, true);
+
+  document.addEventListener('pointerleave', (ev) => {
+    if (!hoverEl || !ev.target || !ev.target.closest) return;
+    const tr = ev.target.closest('tr[data-row-emp]');
+    if (tr) hoverEl.classList.remove('show');
+  }, true);
+}
+
 function initDrawerSwipeGesture() {
   let startX = 0;
   let startY = 0;
@@ -2225,6 +2307,7 @@ async function boot() {
   startSessionTicker();
   startHeroScenarioLoop();
   initDrawerSwipeGesture();
+  initRowHoverNotif();
   render();
   await loadPublicData();
   try {

@@ -373,13 +373,13 @@ function renderEmployees(state, perms) {
         </div>
         <span class="text-xs text-muted tnum">تعداد: ${toFa(rows.length)} کارمند</span>
       </div>
-      <div class="table-wrap">
-        <table class="table">
+      <div class="table-wrap emp-desktop-wrap">
+        <table class="table emp-compact-table">
           <thead>
             <tr>
-              <th>کارمند و واحد</th>
-              <th>کد ملی / موبایل (ماسک)</th>
-              <th>شناسه ۱۶ رقمی رسا</th>
+              <th>نام و واحد</th>
+              <th>موبایل / کد ملی</th>
+              <th>شناسه رسا</th>
               <th>سقف / مانده</th>
               <th>بدهی</th>
               <th>وضعیت</th>
@@ -390,53 +390,72 @@ function renderEmployees(state, perms) {
             ${rows.map((e) => {
               const st = EMP_STATUS_MAP[e.status] || { label: e.status, cls: 'badge-neutral' };
               return `
-                <tr>
+                <tr class="emp-hover-row" data-row-emp="${escapeHtml(e.id)}">
                   <td>
-                    <div class="fw-700">${escapeHtml(e.full_name)}</div>
-                    <div class="text-xs text-muted">${escapeHtml(e.department)} · ${escapeHtml(e.policy_name)}</div>
+                    <div class="fw-700 cell-ellipsis" title="${escapeHtml(e.full_name)}">${escapeHtml(e.full_name)}</div>
+                    <div class="text-xs text-muted cell-ellipsis" title="${escapeHtml(e.department)} · ${escapeHtml(e.policy_name)}">${escapeHtml(e.department)}</div>
                   </td>
-                  <td class="mono text-xs">
-                    <div>${escapeHtml(e.national_id_masked)}</div>
-                    <div class="text-muted">${escapeHtml(e.mobile_masked)}</div>
+                  <td class="mono text-xs" style="white-space:nowrap;">
+                    <div>${escapeHtml(e.mobile_masked)}</div>
                   </td>
-                  <td class="mono text-xs">${escapeHtml(e.rasa_id)}</td>
-                  <td>
-                    <div class="fw-700">${formatToman(e.total_limit_toman)}</div>
+                  <td class="mono text-xs" style="white-space:nowrap;">${escapeHtml(e.rasa_id)}</td>
+                  <td style="white-space:nowrap;">
+                    <span class="fw-700">${formatToman(e.total_limit_toman)}</span>
                     <div class="text-xs text-success">مانده: ${formatToman(e.available_toman)}</div>
                   </td>
-                  <td class="text-sm">${formatToman(e.debt_toman)}</td>
+                  <td class="text-xs" style="white-space:nowrap;">${formatToman(e.debt_toman)}</td>
                   <td>${badge(st.label, st.cls)}</td>
                   <td>
-                    <div class="table-actions">
+                    <div class="table-actions compact-actions">
+                      <button type="button" class="btn btn-sm btn-outline" data-action="emp-detail-sheet" data-id="${escapeHtml(e.id)}" title="جزئیات کامل">${icon('info', 'icon-sm')}</button>
                       ${e.status === 'pending' && perms.has('employees:approve') ? `
-                        <button type="button" class="btn btn-sm btn-success" data-action="emp-lifecycle" data-op="approve" data-id="${escapeHtml(e.id)}">تایید و صدور شناسه</button>
+                        <button type="button" class="btn btn-sm btn-success" data-action="emp-lifecycle" data-op="approve" data-id="${escapeHtml(e.id)}">تایید</button>
                       ` : ''}
                       ${perms.has('employees:allocate') && e.status !== 'exited' ? `
-                        <button type="button" class="btn btn-sm btn-soft-primary" data-action="open-alloc-modal" data-id="${escapeHtml(e.id)}">سهمیه‌بندی</button>
+                        <button type="button" class="btn btn-sm btn-soft-primary" data-action="open-alloc-modal" data-id="${escapeHtml(e.id)}">سهمیه</button>
                       ` : ''}
                       ${e.status === 'active' && perms.has('employees:suspend') ? `
                         <button type="button" class="btn btn-sm btn-soft-warn" data-action="emp-lifecycle" data-op="suspend" data-id="${escapeHtml(e.id)}">تعلیق</button>
                       ` : ''}
                       ${e.status === 'suspended' && perms.has('employees:reactivate') ? `
-                        <button type="button" class="btn btn-sm btn-outline" data-action="emp-lifecycle" data-op="reactivate" data-id="${escapeHtml(e.id)}">فعال‌سازی</button>
-                      ` : ''}
-                      ${(e.status === 'active' || e.status === 'suspended') && perms.has('employees:exit') ? `
-                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="emp-lifecycle" data-op="exit" data-id="${escapeHtml(e.id)}">خروج</button>
+                        <button type="button" class="btn btn-sm btn-outline" data-action="emp-lifecycle" data-op="reactivate" data-id="${escapeHtml(e.id)}">فعال</button>
                       ` : ''}
                       ${perms.has('employees:edit') ? `
-                        <button type="button" class="btn btn-sm ${e.totp_enabled ? 'btn-success' : 'btn-outline'}" data-action="open-emp-totp-modal" data-id="${escapeHtml(e.id)}" title="مدیریت Google Authenticator">${icon('shield', 'icon-sm')} ${e.totp_enabled ? 'گوگل فعال' : 'دوعاملی'}</button>
+                        <button type="button" class="btn btn-sm ${e.totp_enabled ? 'btn-success' : 'btn-outline'}" data-action="open-emp-totp-modal" data-id="${escapeHtml(e.id)}" title="Google Authenticator">${icon('shield', 'icon-sm')}</button>
                         <button type="button" class="btn btn-sm btn-outline" data-action="open-edit-emp-modal" data-id="${escapeHtml(e.id)}" title="ویرایش">${icon('edit', 'icon-sm')}</button>
                       ` : ''}
                       ${perms.has('employees:delete') ? `
-                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-emp" data-id="${escapeHtml(e.id)}" title="حذف یا بایگانی کارمند">${icon('trash', 'icon-sm')} حذف</button>
+                        <button type="button" class="btn btn-sm btn-soft-danger" data-action="del-emp" data-id="${escapeHtml(e.id)}" title="حذف">${icon('trash', 'icon-sm')}</button>
                       ` : ''}
                     </div>
                   </td>
                 </tr>
               `;
-            }).join('') || '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px;">رکوردی یافت نشد.</td></tr>'}
+            }).join('') || '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:20px;">رکوردی یافت نشد.</td></tr>'}
           </tbody>
         </table>
+      </div>
+
+      <div class="emp-mobile-list">
+        <div class="emp-mobile-head">
+          <span>فهرست کارکنان (${toFa(rows.length)})</span>
+          <span class="text-primary">برای جزئیات لمس کنید</span>
+        </div>
+        ${rows.map((e) => {
+          const st = EMP_STATUS_MAP[e.status] || { label: e.status, cls: 'badge-neutral' };
+          return `
+            <button type="button" class="emp-mobile-row" data-action="emp-detail-sheet" data-id="${escapeHtml(e.id)}">
+              <div class="emp-mr-main">
+                <div class="emp-mr-name">${escapeHtml(e.full_name)}</div>
+                <div class="emp-mr-sub">${escapeHtml(e.department)}</div>
+              </div>
+              <div class="emp-mr-meta tnum">
+                ${badge(st.label, st.cls)}
+                <span class="emp-mr-limit">${formatToman(e.total_limit_toman)}</span>
+              </div>
+            </button>
+          `;
+        }).join('') || '<div class="text-xs text-muted" style="text-align:center;padding:18px;">رکوردی یافت نشد.</div>'}
       </div>
     </div>
   `;

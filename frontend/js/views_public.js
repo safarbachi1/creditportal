@@ -781,9 +781,9 @@ export function renderEmployeeLogin(state) {
             </p>
           </div>
 
-          <div class="segmented-tabs">
+          <div class="segmented-tabs cols-3">
             <button type="button" class="seg-btn ${mode === 'login' ? 'active' : ''}" data-action="emp-auth-mode" data-mode="login">ورود پیامکی</button>
-            <button type="button" class="seg-btn ${mode === 'register' ? 'active' : ''}" data-action="emp-auth-mode" data-mode="register">درخواست عضویت</button>
+            <button type="button" class="seg-btn ${mode === 'register' ? 'active' : ''}" data-action="emp-auth-mode" data-mode="register">عضویت</button>
             <button type="button" class="seg-btn ${mode === 'forgot' ? 'active' : ''}" data-action="emp-auth-mode" data-mode="forgot">فراموشی رمز</button>
           </div>
 

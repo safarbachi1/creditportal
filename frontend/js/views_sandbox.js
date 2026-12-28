@@ -124,15 +124,15 @@ function renderInquiryView(state) {
       <div class="grid-3">
         <div class="kpi-card sb-mini-kpi">
           <div class="kpi-top"><span class="kpi-label">Signature</span><span class="kpi-icon">${icon('shield', 'icon-sm')}</span></div>
-          <div class="mono fw-700" style="font-size:14.5px;">HMAC-SHA256</div>
+          <div class="code-mono fw-700" style="font-size:14.5px;">HMAC-SHA256</div>
         </div>
         <div class="kpi-card sb-mini-kpi">
           <div class="kpi-top"><span class="kpi-label">Replay Window</span><span class="kpi-icon">${icon('activity', 'icon-sm')}</span></div>
-          <div class="mono fw-700 text-warning" style="font-size:14.5px;">±300s</div>
+          <div class="code-mono fw-700 text-warning" style="font-size:14.5px;">±300s</div>
         </div>
         <div class="kpi-card sb-mini-kpi">
           <div class="kpi-top"><span class="kpi-label">PII Transfer</span><span class="kpi-icon">${icon('lock', 'icon-sm')}</span></div>
-          <div class="mono fw-700 text-success" style="font-size:14.5px;">pii_shared: false</div>
+          <div class="code-mono fw-700 text-success" style="font-size:14.5px;">pii_shared: false</div>
         </div>
       </div>
 
@@ -143,7 +143,7 @@ function renderInquiryView(state) {
               <h2 class="card-title">ارسال درخواست استعلام</h2>
               <span class="http-verb-light">POST</span>
             </div>
-            <div class="mono text-xs endpoint-chip">/api/v1/provider/credit/inquiry</div>
+            <div class="code-mono text-xs endpoint-chip">/api/v1/provider/credit/inquiry</div>
 
             <div class="field">
               <label class="label" for="sbProvider">تامین‌کننده</label>
@@ -191,7 +191,7 @@ function renderInquiryView(state) {
             <div class="sb-terminal">
               <div class="sb-terminal-bar">
                 <span class="sb-term-dots"><i></i><i></i><i></i></span>
-                <span class="mono text-xs" style="color:#94a3b8;">response.json</span>
+                <span class="code-mono text-xs" style="color:#94a3b8;">response.json</span>
               </div>
               <pre class="sb-terminal-body">${escapeHtml(jsonText)}</pre>
             </div>
@@ -225,7 +225,7 @@ function renderProtocolsGrid(wfList) {
                 <div class="sb-step-clean">
                   <span class="sb-step-num">${toFa(i + 1)}</span>
                   <div style="min-width:0;flex:1;">
-                    <div class="mono text-xs truncate fw-700">${escapeHtml(st.path)}</div>
+                    <div class="code-mono text-xs truncate fw-700">${escapeHtml(st.path)}</div>
                     <div class="text-xs text-muted truncate">${escapeHtml(st.label)}</div>
                   </div>
                   <span class="http-verb-light sm">${escapeHtml(st.method)}</span>
@@ -270,7 +270,7 @@ function renderSingleProtocol(wf) {
                   <span class="http-verb-light">${escapeHtml(st.method)}</span>
                 </div>
                 <div class="row-between" style="margin-top:5px;gap:8px;">
-                  <code class="mono text-xs endpoint-chip" style="flex:1;">${escapeHtml(st.path)}</code>
+                  <code class="code-mono text-xs endpoint-chip" style="flex:1;">${escapeHtml(st.path)}</code>
                   <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-value="${escapeHtml(st.path)}" data-label="مسیر API">${icon('copy', 'icon-sm')}</button>
                 </div>
               </div>
@@ -295,7 +295,7 @@ function renderOpenApiView() {
       <div class="col-span-5">
         <div class="card card-pad stack-sm">
           <h2 class="card-title">OpenAPI 3.0.3</h2>
-          <div class="mono text-xs endpoint-chip">/api/v1/openapi.json</div>
+          <div class="code-mono text-xs endpoint-chip">/api/v1/openapi.json</div>
           <div class="row" style="gap:8px;margin-top:4px;">
             <a class="btn btn-primary btn-sm" href="/api/v1/openapi.json" target="_blank" rel="noopener">${icon('globe', 'icon-sm')} JSON</a>
             <button type="button" class="btn btn-outline btn-sm" data-action="copy-text" data-value="/api/v1/openapi.json" data-label="نشانی OpenAPI">${icon('copy', 'icon-sm')} کپی</button>
@@ -311,8 +311,8 @@ function renderOpenApiView() {
               <tbody>
                 ${headers.map((h) => `
                   <tr>
-                    <td class="mono text-xs fw-700 text-primary">${escapeHtml(h.key)}</td>
-                    <td class="mono text-xs">${escapeHtml(h.val)}</td>
+                    <td class="code-mono text-xs fw-700 text-primary">${escapeHtml(h.key)}</td>
+                    <td class="code-mono text-xs">${escapeHtml(h.val)}</td>
                     <td class="text-xs text-muted">${escapeHtml(h.desc)}</td>
                   </tr>
                 `).join('')}

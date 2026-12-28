@@ -100,7 +100,7 @@ function renderHeroCardStage() {
             <span class="hero-card-pill" id="heroCardPill">انتخاب پذیرنده</span>
           </div>
           <div class="hero-card-number-wrap">
-            <div class="hero-card-number mono">6219 8610 •••• 9104</div>
+            <div class="hero-card-number id-ltr">۶۲۱۹ ۸۶۱۰ •••• ۹۱۰۴</div>
           </div>
           <div class="hero-card-foot">
             <span class="hero-prov-pills">
@@ -108,7 +108,7 @@ function renderHeroCardStage() {
               <span class="hp-tag hp-dgp">دیجی‌پی</span>
               <span class="hp-tag hp-nsb">نسیبا</span>
             </span>
-            <span class="mono">۱۴۰۶/۱۲</span>
+            <span class="id-ltr">۱۴۰۶/۱۲</span>
           </div>
         </div>
         <div class="hero-wallet-pocket">

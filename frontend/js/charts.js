@@ -1,6 +1,23 @@
-// Chart rendering using Chart.js with full Light/Dark theme readability.
+// Chart rendering using Chart.js with full Light/Dark theme readability and IRANSansFaNum digits.
+
+import { toFa } from './utils.js';
 
 let activeCharts = [];
+let chartJsPromise = null;
+
+export function ensureChartJs() {
+  if (typeof window.Chart !== 'undefined') return Promise.resolve(window.Chart);
+  if (chartJsPromise) return chartJsPromise;
+  chartJsPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/vendor/chart.umd.min.js?v=4.4.1';
+    s.async = true;
+    s.onload = () => resolve(window.Chart);
+    s.onerror = (err) => { chartJsPromise = null; reject(err); };
+    document.head.appendChild(s);
+  });
+  return chartJsPromise;
+}
 
 export function destroyCharts() {
   for (const ch of activeCharts) {
@@ -9,10 +26,22 @@ export function destroyCharts() {
   activeCharts = [];
 }
 
-export function renderAdminCharts(dashboardData, opts = {}) {
+export async function renderAdminCharts(dashboardData, opts = {}) {
   destroyCharts();
-  if (!dashboardData || typeof window.Chart === 'undefined') return;
+  if (!dashboardData) return;
+  if (typeof window.Chart === 'undefined') {
+    try {
+      await ensureChartJs();
+    } catch {
+      return;
+    }
+  }
+  if (typeof window.Chart === 'undefined') return;
   const skipAnim = Boolean(opts.skipAnim);
+
+  if (window.Chart.defaults?.font) {
+    window.Chart.defaults.font.family = 'IRANSansFaNum, system-ui, sans-serif';
+  }
 
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const tickColor = isDark ? '#cbd5e1' : '#334155';
@@ -43,12 +72,23 @@ export function renderAdminCharts(dashboardData, opts = {}) {
             position: 'bottom',
             labels: { color: tickColor, font: { family: 'IRANSansFaNum', size: 12 }, boxWidth: 12 },
           },
+          tooltip: {
+            titleFont: { family: 'IRANSansFaNum', size: 12 },
+            bodyFont: { family: 'IRANSansFaNum', size: 12 },
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label || ''}: ${toFa(Number(ctx.parsed?.y ?? 0).toLocaleString('en-US'))} میلیون تومان`,
+            },
+          },
         },
         scales: {
           y: {
             beginAtZero: true,
             grid: { color: gridColor },
-            ticks: { color: tickColor, font: { family: 'IRANSansFaNum', size: 11 } },
+            ticks: {
+              color: tickColor,
+              font: { family: 'IRANSansFaNum', size: 11 },
+              callback: (val) => toFa(Number(val).toLocaleString('en-US')),
+            },
           },
           x: {
             grid: { display: false },
@@ -85,6 +125,13 @@ export function renderAdminCharts(dashboardData, opts = {}) {
           legend: {
             position: 'bottom',
             labels: { color: tickColor, font: { family: 'IRANSansFaNum', size: 12 }, boxWidth: 12 },
+          },
+          tooltip: {
+            titleFont: { family: 'IRANSansFaNum', size: 12 },
+            bodyFont: { family: 'IRANSansFaNum', size: 12 },
+            callbacks: {
+              label: (ctx) => `${ctx.label || ''}: ${toFa(Number(ctx.parsed ?? 0).toLocaleString('en-US'))} تومان`,
+            },
           },
         },
       },

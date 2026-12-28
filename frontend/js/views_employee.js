@@ -214,11 +214,11 @@ function renderOverview(state, data) {
                 <button type="button" class="btn btn-sm btn-ghost-dark" data-action="copy-text" data-value="${escapeHtml(emp.rasa_id)}" data-label="شناسه ۱۶ رقمی">${icon('copy', 'icon-sm')}</button>
               </div>
             </div>
-            <div class="vcard-num">${escapeHtml(cardId)}</div>
+            <div class="vcard-num">${escapeHtml(toFa(cardId))}</div>
           </div>
           <div class="row-between text-xs" style="border-top:1px solid rgba(255,255,255,0.16);padding-top:12px;color:#dbeafe;">
             <span>سقف کل: <strong class="tnum">${formatToman(emp.total_limit_toman)}</strong></span>
-            <span>انقضا: <strong class="tnum">${escapeHtml(emp.valid_until)}</strong></span>
+            <span>انقضا: <strong class="tnum">${escapeHtml(toFa(emp.valid_until))}</strong></span>
           </div>
         </div>
       </div>

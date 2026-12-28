@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0f766e"/>
+      <stop offset="0.55" stop-color="#0d9488"/>
+      <stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.2" cy="0.2" r="0.6">
+      <stop stop-color="rgba(255,255,255,0.18)"/>
+      <stop offset="1" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect x="70" y="70" width="1060" height="490" rx="36" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+  <g transform="translate(940,145)">
+    <rect width="120" height="120" rx="30" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>
+    <path d="M60 28L34 39v22c0 18 11.5 32 26 37 14.5-5 26-19 26-37V39L60 28z" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M48 61l8 8 16-16" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+  <text x="910" y="250" text-anchor="end" direction="rtl" fill="#ffffff" font-family="Tahoma, Arial, sans-serif" font-size="56" font-weight="700">سامانه اعتبار و خدمات رفاهی رسا</text>
+  <text x="910" y="318" text-anchor="end" direction="rtl" fill="#d1fae5" font-family="Tahoma, Arial, sans-serif" font-size="28">مدیریت یکپارچه اعتبار کارکنان · خرید اقساطی تارا، دیجی‌پی و نسیبا</text>
+  <rect x="640" y="375" width="420" height="58" rx="29" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.28)"/>
+  <text x="850" y="413" text-anchor="middle" direction="rtl" fill="#ecfdf5" font-family="Tahoma, Arial, sans-serif" font-size="22" font-weight="600">درگاه امن و سازمانی · ۱۴۰۵</text>
+</svg>

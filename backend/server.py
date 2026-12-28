@@ -347,7 +347,7 @@ def make_handler(app: RasaApplication):
             else:
                 csp = (
                     "default-src 'self'; "
-                    "script-src 'self' https://cdn.jsdelivr.net; "
+                    "script-src 'self'; "
                     "style-src 'self' 'unsafe-inline'; "
                     "font-src 'self' data:; "
                     "img-src 'self' data:; "

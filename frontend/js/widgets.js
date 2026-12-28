@@ -231,7 +231,7 @@ export function renderSessionTimerBox(state, compact = false) {
         <span class="st-label">${icon('clock', 'icon-sm')} <span>مهلت نشست فعال</span></span>
         <span class="st-time tnum js-st-time">${formatSessionCountdown(remSec)}</span>
       </div>
-      <div class="st-track"><span class="st-bar js-st-bar" style="width:${pct}%;"></span></div>
+      <div class="st-track"><span class="st-bar js-st-bar" style="transform:scaleX(${(pct / 100).toFixed(4)});"></span></div>
       <div class="st-meta tnum">زمان پیش‌فرض/تنظیم‌شده: ${toFa(state.sessionTimeoutMin || 10)} دقیقه</div>
     </div>
   `;

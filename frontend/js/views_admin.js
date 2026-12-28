@@ -395,10 +395,10 @@ function renderEmployees(state, perms) {
                     <div class="fw-700 cell-ellipsis" title="${escapeHtml(e.full_name)}">${escapeHtml(e.full_name)}</div>
                     <div class="text-xs text-muted cell-ellipsis" title="${escapeHtml(e.department)} · ${escapeHtml(e.policy_name)}">${escapeHtml(e.department)}</div>
                   </td>
-                  <td class="mono text-xs" style="white-space:nowrap;">
-                    <div>${escapeHtml(e.mobile_masked)}</div>
+                  <td class="id-ltr text-xs" style="white-space:nowrap;">
+                    <div>${escapeHtml(toFa(e.mobile_masked))}</div>
                   </td>
-                  <td class="mono text-xs" style="white-space:nowrap;">${escapeHtml(e.rasa_id)}</td>
+                  <td class="id-ltr text-xs" style="white-space:nowrap;">${escapeHtml(toFa(e.rasa_id))}</td>
                   <td style="white-space:nowrap;">
                     <span class="fw-700">${formatToman(e.total_limit_toman)}</span>
                     <div class="text-xs text-success">مانده: ${formatToman(e.available_toman)}</div>

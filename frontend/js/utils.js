@@ -15,6 +15,11 @@ export function toFa(value) {
   return String(value ?? '').replace(/\d/g, (d) => FA_DIGITS[Number(d)]);
 }
 
+export function formatIdFa(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  return `<bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(value))}</bdi>`;
+}
+
 export function formatToman(amount) {
   const n = Math.round(Number(amount || 0));
   if (Math.abs(n) >= 1_000_000_000) {

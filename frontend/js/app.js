@@ -5,42 +5,60 @@ import { destroyCharts, renderAdminCharts } from './charts.js';
 import { getGuideConfig } from './guide.js';
 import { icon } from './icons.js';
 import {
-  buildAdminUserModal,
-  buildCampaignModal,
-  buildEditEmpModal,
-  buildEditProviderModal,
-  buildEmailTplModal,
-  buildFaqModal,
-  buildNewAppendixModal,
-  buildNewPolicyModal,
-  buildNewReconModal,
-  buildOrgUnitModal,
-  buildReminderModal,
-  buildRoleModal,
-  buildSmsTplModal,
-  buildTicketModal,
-} from './modals_ext.js';
-import {
   escapeHtml,
   formatExactToman,
   formatToman,
   toFa,
   TX_STATE_MAP,
 } from './utils.js';
-import { getAllowedAdminTabs, renderAdminPortal } from './views_admin.js';
-import {
-  computeReportLayout,
-  downloadFilteredCsv,
-  ensureReportConfig,
-  getPaperSpec,
-  pickAutoFitColumns,
-  printReportPages,
-  scalePreviewSheets,
-} from './report_builder.js';
-import { renderEmployeePortal } from './views_employee.js';
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
-import { renderSandbox } from './views_sandbox.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
+
+const MOD_VER = '30';
+const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
+const lazyPending = {};
+const LAZY_IMPORTERS = {
+  admin: () => import(`./views_admin.js?v=${MOD_VER}`),
+  employee: () => import(`./views_employee.js?v=${MOD_VER}`),
+  sandbox: () => import(`./views_sandbox.js?v=${MOD_VER}`),
+  modalsExt: () => import(`./modals_ext.js?v=${MOD_VER}`),
+  reports: () => import(`./report_builder.js?v=${MOD_VER}`),
+};
+
+function loadLazy(key) {
+  if (lazy[key]) return Promise.resolve(lazy[key]);
+  if (!lazyPending[key]) {
+    lazyPending[key] = LAZY_IMPORTERS[key]().then((m) => {
+      lazy[key] = m;
+      return m;
+    }).catch((err) => {
+      delete lazyPending[key];
+      throw err;
+    });
+  }
+  return lazyPending[key];
+}
+
+function renderSkeletonHtml() {
+  return `
+    <div class="tab-skeleton" aria-busy="true" aria-label="در حال بارگذاری">
+      <div class="tab-skel-bar" style="width:32%;height:26px;"></div>
+      <div class="grid-3">
+        <div class="tab-skel-bar tab-skel-card"></div>
+        <div class="tab-skel-bar tab-skel-card"></div>
+        <div class="tab-skel-bar tab-skel-card"></div>
+      </div>
+      <div class="tab-skel-bar tab-skel-card" style="height:220px;"></div>
+    </div>
+  `;
+}
+
+function ensureAndRenderPortal(key, root) {
+  if (root) root.innerHTML = renderSkeletonHtml();
+  loadLazy(key).then(() => render()).catch((err) => {
+    if (root) root.innerHTML = `<div class="page-narrow"><div class="card"><p class="text-danger">خطا در بارگذاری بخش: ${escapeHtml(err?.message || 'نامشخص')}</p></div></div>`;
+  });
+}
 
 const DEFAULT_A11Y = {
   fontScale: 100,
@@ -255,9 +273,17 @@ function render() {
     if (state.portal === 'landing') root.innerHTML = renderLanding(state);
     else if (state.portal === 'login-employee') root.innerHTML = renderEmployeeLogin(state);
     else if (state.portal === 'login-admin') root.innerHTML = renderAdminLogin(state);
-    else if (state.portal === 'employee') root.innerHTML = renderEmployeePortal(state);
-    else if (state.portal === 'admin') root.innerHTML = renderAdminPortal(state);
-    else if (state.portal === 'sandbox') root.innerHTML = renderSandbox(state);
+    else if (state.portal === 'employee') {
+      if (!lazy.employee) { ensureAndRenderPortal('employee', root); return; }
+      root.innerHTML = lazy.employee.renderEmployeePortal(state);
+    } else if (state.portal === 'admin') {
+      if (!lazy.admin) { ensureAndRenderPortal('admin', root); return; }
+      if (state.adminTab === 'reports' && !lazy.reports) { ensureAndRenderPortal('reports', root); return; }
+      root.innerHTML = lazy.admin.renderAdminPortal(state);
+    } else if (state.portal === 'sandbox') {
+      if (!lazy.sandbox) { ensureAndRenderPortal('sandbox', root); return; }
+      root.innerHTML = lazy.sandbox.renderSandbox(state);
+    }
   }
   renderWidgets();
   if (state.portal === 'landing') {
@@ -273,8 +299,8 @@ function render() {
   if (state.portal === 'admin' || state.portal === 'employee' || state.portal === 'sandbox') {
     requestAnimationFrame(() => syncStickyMobileMenuBtn());
   }
-  if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
-    requestAnimationFrame(() => scalePreviewSheets());
+  if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData && lazy.reports) {
+    requestAnimationFrame(() => lazy.reports.scalePreviewSheets());
   }
   if (state.portal === 'admin' && state.adminTab === 'org_chart' && state.orgViewMode === 'tree') {
     requestAnimationFrame(() => {
@@ -471,7 +497,8 @@ async function loadEmployeeData() {
 }
 
 async function loadAdminTab(tab) {
-  const allowed = getAllowedAdminTabs(state.user);
+  const adm = await loadLazy('admin');
+  const allowed = adm.getAllowedAdminTabs(state.user);
   const chosen = allowed.some((t) => t.id === tab) ? tab : (allowed[0]?.id || 'dashboard');
   state.adminTab = chosen;
   try {
@@ -504,6 +531,7 @@ async function loadAdminTab(tab) {
       const res = await apiRequest('GET', '/api/v1/admin/financial-appendix');
       state.adminAppendix = res.items || [];
     } else if (chosen === 'reports') {
+      await loadLazy('reports');
       state.reportData = await apiRequest('GET', `/api/v1/admin/reports/${encodeURIComponent(state.reportKey)}`);
     } else if (chosen === 'sms_notifications') {
       const [sd, sl, rm] = await Promise.all([
@@ -990,10 +1018,11 @@ document.addEventListener('click', async (ev) => {
     // Org Chart CRUD & view switch
     else if (a === 'org-view-mode') { state.orgViewMode = btn.dataset.mode; render(); }
     else if (a === 'open-org-unit-modal') {
-      openModalObj(buildOrgUnitModal(state.orgChartData?.units || state.orgUnits, null, btn.dataset.parentId || ''));
+      const mx = await loadLazy('modalsExt');
+      openModalObj(mx.buildOrgUnitModal(state.orgChartData?.units || state.orgUnits, null, btn.dataset.parentId || ''));
     } else if (a === 'edit-org-unit') {
       const u = (state.orgChartData?.units || []).find((x) => x.id === btn.dataset.id);
-      if (u) openModalObj(buildOrgUnitModal(state.orgChartData?.units || state.orgUnits, u, ''));
+      if (u) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildOrgUnitModal(state.orgChartData?.units || state.orgUnits, u, '')); }
     } else if (a === 'del-org-unit') {
       await apiRequest('DELETE', `/api/v1/admin/org-units/${encodeURIComponent(btn.dataset.id)}`);
       toast('واحد سازمانی حذف شد.');
@@ -1028,7 +1057,7 @@ document.addEventListener('click', async (ev) => {
       if (emp) openEmpDetailSheet(emp);
     } else if (a === 'open-edit-emp-modal') {
       const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
-      if (emp) openModalObj(buildEditEmpModal(emp, state.adminPolicies, state.orgUnits));
+      if (emp) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildEditEmpModal(emp, state.adminPolicies, state.orgUnits)); }
     } else if (a === 'del-emp') {
       const emp = state.adminEmployees.find((e) => e.id === btn.dataset.id);
       if (emp) openDeleteEmpModal(emp);
@@ -1079,7 +1108,7 @@ document.addEventListener('click', async (ev) => {
           </form>
         `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="allocForm" class="btn btn-primary">ذخیره</button>`);
       }
-    } else if (a === 'open-new-policy-modal') openModalObj(buildNewPolicyModal());
+    } else if (a === 'open-new-policy-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildNewPolicyModal()); }
     else if (a === 'open-policy-modal') {
       const p = state.adminPolicies.find((x) => x.id === btn.dataset.id);
       if (p) openModal(`ویرایش سیاست ${p.name}`, `
@@ -1105,13 +1134,13 @@ document.addEventListener('click', async (ev) => {
       `, `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="addProvForm" class="btn btn-primary">ثبت آداپتور</button>`);
     } else if (a === 'edit-provider') {
       const pr = state.adminProviders.find((x) => x.id === btn.dataset.id);
-      if (pr) openModalObj(buildEditProviderModal(pr));
+      if (pr) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildEditProviderModal(pr)); }
     } else if (a === 'del-provider') {
       const res = await apiRequest('DELETE', `/api/v1/admin/providers/${encodeURIComponent(btn.dataset.id)}`);
       toast(res.disabled ? 'تامین‌کننده دارای تراکنش است و غیرفعال شد.' : 'تامین‌کننده حذف شد.');
       await loadAdminTab('providers_api');
     } else if (a === 'admin-recon-filter') { state.adminReconFilter = btn.dataset.status; await loadAdminTab('reconciliation'); }
-    else if (a === 'open-new-recon-modal') openModalObj(buildNewReconModal());
+    else if (a === 'open-new-recon-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildNewReconModal()); }
     else if (a === 'resolve-recon') {
       await apiRequest('POST', `/api/v1/admin/reconciliations/${encodeURIComponent(btn.dataset.id)}/resolve`, { resolution_note: 'تطبیق نهایی' });
       toast('مغایرت بسته شد.'); await loadAdminTab('reconciliation');
@@ -1121,7 +1150,7 @@ document.addEventListener('click', async (ev) => {
     } else if (a === 'settle-payroll') {
       const res = await apiRequest('POST', '/api/v1/admin/payroll/settle', { period_label: 'دی ۱۴۰۵' });
       toast(`بسته ${res.batch_id} تسویه شد.`); await loadAdminTab('payroll');
-    } else if (a === 'open-new-appendix-modal') openModalObj(buildNewAppendixModal());
+    } else if (a === 'open-new-appendix-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildNewAppendixModal()); }
     else if (a === 'edit-appendix') {
       const it = state.adminAppendix.find((x) => x.id === Number(btn.dataset.id));
       if (it) openModal(`ویرایش ردیف ${toFa(it.id)}`, `
@@ -1139,51 +1168,57 @@ document.addEventListener('click', async (ev) => {
     // Reports Builder (A4 / A5)
     else if (a === 'select-report') { state.reportKey = btn.dataset.key; await loadAdminTab('reports'); }
     else if (a === 'rp-set') {
-      const cfg = ensureReportConfig(state);
+      const rp = await loadLazy('reports');
+      const cfg = rp.ensureReportConfig(state);
       const { prop, val } = btn.dataset;
       if (['paper', 'orientation', 'margin', 'density', 'zoom'].includes(prop)) {
         cfg[prop] = val;
         render();
       }
     } else if (a === 'rp-toggle-sort') {
-      const cfg = ensureReportConfig(state);
+      const rp = await loadLazy('reports');
+      const cfg = rp.ensureReportConfig(state);
       cfg.sortDir = cfg.sortDir === 'desc' ? 'asc' : 'desc';
       render();
     } else if (a === 'rp-cols-all') {
-      const cfg = ensureReportConfig(state);
+      const rp = await loadLazy('reports');
+      const cfg = rp.ensureReportConfig(state);
       cfg.selectedCols = (state.reportData?.columns || []).map((_, i) => i);
       render();
     } else if (a === 'rp-autofit') {
       if (state.reportData) {
-        const cfg = ensureReportConfig(state);
-        const spec = getPaperSpec(cfg);
-        cfg.selectedCols = pickAutoFitColumns(state.reportData.columns || [], spec, cfg.showRowNo);
+        const rp = await loadLazy('reports');
+        const cfg = rp.ensureReportConfig(state);
+        const spec = rp.getPaperSpec(cfg);
+        cfg.selectedCols = rp.pickAutoFitColumns(state.reportData.columns || [], spec, cfg.showRowNo);
         cfg.density = 'auto';
         toast(`ستون‌ها برای چاپ تمیز در ${spec.label} تنظیم شدند.`);
         render();
       }
     } else if (a === 'rp-export-csv') {
       if (state.reportData) {
-        const layout = computeReportLayout(state.reportData, ensureReportConfig(state), state.todayData);
-        downloadFilteredCsv(layout);
+        const rp = await loadLazy('reports');
+        const layout = rp.computeReportLayout(state.reportData, rp.ensureReportConfig(state), state.todayData);
+        rp.downloadFilteredCsv(layout);
         toast('خروجی CSV گزارش دریافت شد.');
       }
     } else if (a === 'print-report') {
       if (state.reportData) {
-        const layout = computeReportLayout(state.reportData, ensureReportConfig(state), state.todayData);
-        await printReportPages(layout);
+        const rp = await loadLazy('reports');
+        const layout = rp.computeReportLayout(state.reportData, rp.ensureReportConfig(state), state.todayData);
+        await rp.printReportPages(layout);
       }
     }
     // SMS & Reminders & Notifications Admin
     else if (a === 'sms-subtab') { state.smsSubTab = btn.dataset.sub; render(); }
-    else if (a === 'open-sms-tpl-modal') openModalObj(buildSmsTplModal(null));
+    else if (a === 'open-sms-tpl-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildSmsTplModal(null)); }
     else if (a === 'edit-sms-tpl') {
       const t = (state.smsData?.templates || []).find((x) => x.id === Number(btn.dataset.id));
-      if (t) openModalObj(buildSmsTplModal(t));
+      if (t) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildSmsTplModal(t)); }
     } else if (a === 'del-sms-tpl') {
       await apiRequest('DELETE', `/api/v1/admin/sms/templates/${btn.dataset.id}`);
       toast('الگو حذف شد.'); await loadAdminTab('sms_notifications');
-    } else if (a === 'open-reminder-modal') openModalObj(buildReminderModal());
+    } else if (a === 'open-reminder-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildReminderModal()); }
     else if (a === 'toggle-reminder') {
       await apiRequest('PUT', `/api/v1/admin/reminders/${btn.dataset.id}`, { is_active: btn.dataset.active === '1' });
       toast('وضعیت یادآور تغییر کرد.'); await loadAdminTab('sms_notifications');
@@ -1200,14 +1235,14 @@ document.addEventListener('click', async (ev) => {
     }
     // Email Marketing Admin
     else if (a === 'email-subtab') { state.emailSubTab = btn.dataset.sub; render(); }
-    else if (a === 'open-email-tpl-modal') openModalObj(buildEmailTplModal(null));
+    else if (a === 'open-email-tpl-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildEmailTplModal(null)); }
     else if (a === 'edit-email-tpl') {
       const t = (state.emailData?.templates || []).find((x) => x.id === Number(btn.dataset.id));
-      if (t) openModalObj(buildEmailTplModal(t));
+      if (t) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildEmailTplModal(t)); }
     } else if (a === 'del-email-tpl') {
       await apiRequest('DELETE', `/api/v1/admin/email/templates/${btn.dataset.id}`);
       toast('قالب ایمیل حذف شد.'); await loadAdminTab('email_marketing');
-    } else if (a === 'open-campaign-modal') openModalObj(buildCampaignModal(state.emailData?.templates || [], state.orgUnits));
+    } else if (a === 'open-campaign-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildCampaignModal(state.emailData?.templates || [], state.orgUnits)); }
     else if (a === 'send-campaign') {
       const res = await apiRequest('POST', `/api/v1/admin/email/campaigns/${encodeURIComponent(btn.dataset.id)}/send`);
       toast(`کمپین ارسال شد: ${res.sent} از ${res.recipients}`);
@@ -1218,30 +1253,30 @@ document.addEventListener('click', async (ev) => {
     }
     // Support Admin
     else if (a === 'support-subtab') { state.supportSubTab = btn.dataset.sub; render(); }
-    else if (a === 'open-faq-modal') openModalObj(buildFaqModal(null));
+    else if (a === 'open-faq-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildFaqModal(null)); }
     else if (a === 'edit-faq') {
       const f = (state.supportAdminData?.faqs || []).find((x) => x.id === Number(btn.dataset.id));
-      if (f) openModalObj(buildFaqModal(f));
+      if (f) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildFaqModal(f)); }
     } else if (a === 'del-faq') {
       await apiRequest('DELETE', `/api/v1/admin/support/faqs/${btn.dataset.id}`);
       toast('پرسش حذف شد.'); await loadAdminTab('support_admin');
     } else if (a === 'open-ticket-modal') {
       const t = (state.supportAdminData?.tickets || []).find((x) => x.id === btn.dataset.id);
-      if (t) openModalObj(buildTicketModal(t));
+      if (t) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildTicketModal(t)); }
     } else if (a === 'del-ticket') {
       await apiRequest('DELETE', `/api/v1/admin/support/tickets/${encodeURIComponent(btn.dataset.id)}`);
       toast('تیکت حذف شد.'); await loadAdminTab('support_admin');
     }
     // RBAC Admin
     else if (a === 'rbac-subtab') { state.rbacSubTab = btn.dataset.sub; render(); }
-    else if (a === 'open-role-modal') openModalObj(buildRoleModal(state.rbacData?.permission_catalog || [], null));
+    else if (a === 'open-role-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildRoleModal(state.rbacData?.permission_catalog || [], null)); }
     else if (a === 'edit-role') {
       const r = (state.rbacData?.roles || []).find((x) => x.id === btn.dataset.id);
-      if (r) openModalObj(buildRoleModal(state.rbacData?.permission_catalog || [], r));
+      if (r) { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildRoleModal(state.rbacData?.permission_catalog || [], r)); }
     } else if (a === 'del-role') {
       await apiRequest('DELETE', `/api/v1/admin/roles/${encodeURIComponent(btn.dataset.id)}`);
       toast('نقش حذف شد.'); await loadAdminTab('rbac_admin');
-    } else if (a === 'open-admin-user-modal') openModalObj(buildAdminUserModal(state.rbacData?.roles || [], state.orgUnits));
+    } else if (a === 'open-admin-user-modal') { const mx = await loadLazy('modalsExt'); openModalObj(mx.buildAdminUserModal(state.rbacData?.roles || [], state.orgUnits)); }
     else if (a === 'unlock-admin-user') {
       await apiRequest('POST', `/api/v1/admin/users/${encodeURIComponent(btn.dataset.id)}/unlock`);
       toast('قفل حساب برداشته شد.'); await loadAdminTab('rbac_admin');
@@ -1436,7 +1471,8 @@ document.addEventListener('submit', async (ev) => {
         totp_code: totpEl ? totpEl.value.trim() : '',
       });
       applySessionFromUser(res.user);
-      state.adminTab = getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
+      const adm = await loadLazy('admin');
+      state.adminTab = adm.getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
       await playLoginCelebration(res.user);
       await navigate('admin');
       showSwipeHint();
@@ -1752,8 +1788,8 @@ document.addEventListener('submit', async (ev) => {
 });
 
 window.addEventListener('resize', () => {
-  if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
-    scalePreviewSheets();
+  if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData && lazy.reports) {
+    lazy.reports.scalePreviewSheets();
   }
   if (state.portal === 'landing') {
     syncProviderCarouselOverflow();
@@ -1763,11 +1799,11 @@ window.addEventListener('resize', () => {
 let rpInputTimer = null;
 document.addEventListener('input', (ev) => {
   const el = ev.target;
-  if (!(el instanceof HTMLInputElement) || !el.dataset.rpInput || !state.reportData) return;
+  if (!(el instanceof HTMLInputElement) || !el.dataset.rpInput || !state.reportData || !lazy.reports) return;
   const key = el.dataset.rpInput;
   const val = el.value;
   const pos = el.selectionStart;
-  const cfg = ensureReportConfig(state);
+  const cfg = lazy.reports.ensureReportConfig(state);
   cfg[key] = val;
   if (rpInputTimer) clearTimeout(rpInputTimer);
   rpInputTimer = setTimeout(() => {
@@ -1782,8 +1818,8 @@ document.addEventListener('input', (ev) => {
 
 document.addEventListener('change', (ev) => {
   const el = ev.target;
-  if (!(el instanceof HTMLElement) || !state.reportData) return;
-  const cfg = ensureReportConfig(state);
+  if (!(el instanceof HTMLElement) || !state.reportData || !lazy.reports) return;
+  const cfg = lazy.reports.ensureReportConfig(state);
   if (el.dataset.rpSelect === 'sortCol') {
     cfg.sortCol = Number(el.value);
     render();
@@ -1899,10 +1935,10 @@ function showTotpQrResult(name, res) {
       <div class="totp-qr-frame">${res.qr_svg || ''}</div>
       <div class="text-xs text-muted">کلید دستی (Base32):</div>
       <div class="row" style="gap:6px;justify-content:center;">
-        <code class="mono totp-secret-pill">${escapeHtml(res.secret_b32 || '')}</code>
+        <code class="code-mono totp-secret-pill">${escapeHtml(res.secret_b32 || '')}</code>
         <button type="button" class="btn btn-sm btn-outline" data-action="copy-text" data-label="کلید Base32" data-value="${escapeHtml(res.secret_b32 || '')}">${icon('copy', 'icon-sm')}</button>
       </div>
-      ${res.dev_current_code ? `<div class="text-xs text-primary mono">کد فعلی (تست): <strong>${escapeHtml(res.dev_current_code)}</strong></div>` : ''}
+      ${res.dev_current_code ? `<div class="text-xs text-primary tnum">کد فعلی (تست): <strong class="id-ltr">${escapeHtml(toFa(res.dev_current_code))}</strong></div>` : ''}
       <div class="text-xs text-danger">این کلید فقط همین یک بار نمایش داده می‌شود و در سرور به‌صورت رمزنگاری‌شده نگهداری می‌شود.</div>
     </div>
   `;
@@ -2056,7 +2092,7 @@ function startSessionTicker() {
       const tEl = box.querySelector('.js-st-time');
       if (tEl) tEl.textContent = formatted;
       const bEl = box.querySelector('.js-st-bar');
-      if (bEl) bEl.style.width = `${pct}%`;
+      if (bEl) bEl.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
     });
     if (remSec <= 0 && !sessionExpiryHandling) {
       sessionExpiryHandling = true;
@@ -2189,11 +2225,11 @@ function openEmpDetailSheet(e) {
       <button type="button" class="rds-close" data-action="close-row-detail" aria-label="بستن">✕</button>
     </div>
     <div class="rds-grid tnum">
-      <div class="rds-kv"><span>کد ملی (ماسک)</span><span class="mono">${escapeHtml(e.national_id_masked)}</span></div>
-      <div class="rds-kv"><span>موبایل (ماسک)</span><span class="mono">${escapeHtml(e.mobile_masked)}</span></div>
-      <div class="rds-kv"><span>شناسه ۱۶ رقمی رسا</span><span class="mono">${escapeHtml(e.rasa_id)}</span></div>
+      <div class="rds-kv"><span>کد ملی (ماسک)</span><bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(e.national_id_masked))}</bdi></div>
+      <div class="rds-kv"><span>موبایل (ماسک)</span><bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(e.mobile_masked))}</bdi></div>
+      <div class="rds-kv"><span>شناسه ۱۶ رقمی رسا</span><bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(e.rasa_id))}</bdi></div>
       <div class="rds-kv"><span>سقف مصوب</span><span>${formatExactToman(e.total_limit_toman)}</span></div>
-      <div class="rds-kv"><span>مانده قابل استفاده</span><span style="color:#6ee7b7;">${formatExactToman(e.available_toman)}</span></div>
+      <div class="rds-kv"><span>مانده قابل استفاده</span><span class="rds-val-ok">${formatExactToman(e.available_toman)}</span></div>
       <div class="rds-kv"><span>مصرف / رزرو</span><span>${formatExactToman(e.used_toman || 0)} / ${formatExactToman(e.reserved_toman || 0)}</span></div>
       <div class="rds-kv"><span>بدهی فعلی</span><span>${formatExactToman(e.debt_toman || 0)}</span></div>
       <div class="rds-kv"><span>Google Auth</span><span>${e.totp_enabled ? 'فعال' : 'غیرفعال'}</span></div>
@@ -2201,8 +2237,8 @@ function openEmpDetailSheet(e) {
     <div class="rds-actions">
       ${e.status === 'pending' && perms.has('employees:approve') ? `<button type="button" class="btn btn-sm btn-success" data-action="emp-lifecycle" data-op="approve" data-id="${escapeHtml(e.id)}">تایید عضویت</button>` : ''}
       ${perms.has('employees:allocate') && e.status !== 'exited' ? `<button type="button" class="btn btn-sm btn-primary" data-action="open-alloc-modal" data-id="${escapeHtml(e.id)}">سهمیه‌بندی</button>` : ''}
-      ${perms.has('employees:edit') ? `<button type="button" class="btn btn-sm btn-outline" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);" data-action="open-emp-totp-modal" data-id="${escapeHtml(e.id)}">${e.totp_enabled ? 'گوگل فعال' : 'دوعاملی'}</button>` : ''}
-      ${perms.has('employees:edit') ? `<button type="button" class="btn btn-sm btn-outline" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);" data-action="open-edit-emp-modal" data-id="${escapeHtml(e.id)}">ویرایش</button>` : ''}
+      ${perms.has('employees:edit') ? `<button type="button" class="btn btn-sm btn-outline rds-btn-ghost" data-action="open-emp-totp-modal" data-id="${escapeHtml(e.id)}">${e.totp_enabled ? 'گوگل فعال' : 'دوعاملی'}</button>` : ''}
+      ${perms.has('employees:edit') ? `<button type="button" class="btn btn-sm btn-outline rds-btn-ghost" data-action="open-edit-emp-modal" data-id="${escapeHtml(e.id)}">ویرایش</button>` : ''}
       ${e.status === 'active' && perms.has('employees:suspend') ? `<button type="button" class="btn btn-sm btn-soft-warn" data-action="emp-lifecycle" data-op="suspend" data-id="${escapeHtml(e.id)}">تعلیق</button>` : ''}
       ${e.status === 'suspended' && perms.has('employees:reactivate') ? `<button type="button" class="btn btn-sm btn-success" data-action="emp-lifecycle" data-op="reactivate" data-id="${escapeHtml(e.id)}">فعال‌سازی</button>` : ''}
       ${(e.status === 'active' || e.status === 'suspended') && perms.has('employees:exit') ? `<button type="button" class="btn btn-sm btn-soft-danger" data-action="emp-lifecycle" data-op="exit" data-id="${escapeHtml(e.id)}">خروج</button>` : ''}
@@ -2231,9 +2267,9 @@ function initRowHoverNotif() {
       document.body.appendChild(hoverEl);
     }
     hoverEl.innerHTML = `
-      <strong style="color:#6ee7b7;">${escapeHtml(emp.full_name)}</strong>
+      <strong class="rhn-name">${escapeHtml(emp.full_name)}</strong>
       <span> · ${escapeHtml(emp.department)} · ${escapeHtml(emp.policy_name)}</span>
-      <span class="mono" style="opacity:.85;"> · ملی: ${escapeHtml(emp.national_id_masked)} · مصرف: ${formatExactToman(emp.used_toman || 0)} · رزرو: ${formatExactToman(emp.reserved_toman || 0)}</span>
+      <span class="rhn-meta"> · ملی: <bdi dir="ltr" class="id-ltr">${escapeHtml(toFa(emp.national_id_masked))}</bdi> · مصرف: ${formatExactToman(emp.used_toman || 0)} · رزرو: ${formatExactToman(emp.reserved_toman || 0)}</span>
     `;
     hoverEl.classList.add('show');
   }, true);

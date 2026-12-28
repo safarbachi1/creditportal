@@ -262,6 +262,18 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
     if "totp_last_step" not in emp_cols:
         conn.execute("ALTER TABLE employees ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0")
 
+    # Performance composite indexes on hot queries (safe after column migrations).
+    conn.executescript("""
+        CREATE INDEX IF NOT EXISTS idx_sessions_active
+            ON sessions(principal_type, principal_id, revoked_at, expires_at);
+        CREATE INDEX IF NOT EXISTS idx_employees_status_arch
+            ON employees(archived_at, status);
+        CREATE INDEX IF NOT EXISTS idx_inst_emp_due
+            ON installments(employee_id, due_date);
+        CREATE INDEX IF NOT EXISTS idx_tx_state_created
+            ON transactions(state, created_at DESC);
+    """)
+
     # Ensure admin_users encrypted TOTP columns exist and migrate any plaintext secrets.
     adm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(admin_users)").fetchall()}
     if "totp_enabled" not in adm_cols:

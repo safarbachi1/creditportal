@@ -147,9 +147,11 @@ body {
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .app-root { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .hidden { display: none !important; }
-.mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
+.mono { font-family: var(--font); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.id-ltr { font-family: var(--font); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.code-mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
 .ltr { direction: ltr; unicode-bidi: isolate; }
-.tnum { font-variant-numeric: tabular-nums; }
+.tnum { font-family: var(--font); font-variant-numeric: tabular-nums; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Topbar (White in Light Mode, Deep Slate in Dark Mode) */
@@ -1276,7 +1278,7 @@ html[data-theme="dark"] .sb-meta-box { border-color: rgba(148, 163, 184, 0.12); 
   box-shadow: var(--shadow-md);
   display: flex; flex-direction: column; justify-content: space-between; gap: 20px;
 }
-.vcard-num { font-family: var(--mono); font-size: 20px; font-weight: 700; letter-spacing: 0.12em; direction: ltr; text-align: left; }
+.vcard-num { font-family: var(--font); font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 700; letter-spacing: 0.08em; direction: ltr; text-align: left; }
 
 /* Grid Helpers */
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -2469,13 +2471,16 @@ html[data-theme="dark"] .rp-stage {
   background: rgba(255, 255, 255, 0.18);
 }
 .splash-progress-bar {
-  display: block; height: 100%; width: 0%;
+  display: block; height: 100%; width: 100%;
+  transform: scaleX(0);
+  transform-origin: right center;
+  will-change: transform;
   background: linear-gradient(90deg, #34d399, #fde68a);
 }
 .login-splash.show-card .splash-progress-bar {
   animation: splashProg 2.2s linear forwards;
 }
-@keyframes splashProg { to { width: 100%; } }
+@keyframes splashProg { to { transform: scaleX(1); } }
 .splash-skip-btn {
   font-family: var(--font); font-size: 11.5px; font-weight: 600;
   background: rgba(255, 255, 255, 0.14); color: #ecfdf5;
@@ -2541,9 +2546,11 @@ html[data-theme="dark"] .session-timer-box {
 html[data-theme="dark"] .st-track { background: rgba(255, 255, 255, 0.1); }
 .session-timer-box.is-compact .st-track { display: none; }
 .st-bar {
-  display: block; height: 100%; border-radius: 999px;
+  display: block; width: 100%; height: 100%; border-radius: 999px;
+  transform-origin: right center;
+  will-change: transform;
   background: linear-gradient(90deg, #0d9488, #10b981);
-  transition: width 0.6s linear;
+  transition: transform 0.6s linear;
 }
 .session-timer-box.is-warn .st-bar { background: linear-gradient(90deg, #f59e0b, #d97706); }
 .session-timer-box.is-danger .st-bar { background: linear-gradient(90deg, #f43f5e, #e11d48); }
@@ -3004,6 +3011,68 @@ body:has(#rowDetailSheet) #rowHoverNotif {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+.rhn-name { color: #6ee7b7; }
+.rhn-meta { opacity: 0.88; font-variant-numeric: tabular-nums; }
+.rds-val-ok { color: #6ee7b7; }
+.rds-btn-ghost {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+/* Force IRANSansFaNum across numeric inputs, selects, buttons, and table cells */
+input, select, textarea, button, code.num-fa {
+  font-family: var(--font);
+}
+input[type="number"], input[type="tel"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle button press micro-interaction */
+.btn {
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.btn:active:not(:disabled) { transform: scale(0.98); }
+
+/* Tab / Portal lazy-load skeleton shimmer */
+@keyframes rasaShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.tab-skeleton {
+  display: grid; gap: 14px; padding: 24px; max-width: 1200px; margin: 0 auto; width: 100%;
+}
+.tab-skel-bar {
+  height: 18px; border-radius: 10px;
+  background: linear-gradient(90deg, var(--surface-alt) 25%, var(--surface-hover) 50%, var(--surface-alt) 75%);
+  background-size: 200% 100%;
+  animation: rasaShimmer 1.3s ease-in-out infinite;
+}
+.tab-skel-card { height: 110px; border-radius: 16px; }
+
+/* Compact low-height cells for all dense admin tables */
+.ws-main .table th { padding: 8px 10px; font-size: 11px; }
+.ws-main .table td { padding: 7px 10px; font-size: 12px; }
+.ws-main .table td .text-xs { font-size: 10.5px; line-height: 1.35; }
+
+/* Keep mobile scrolling smooth on low-end GPUs by disabling heavy blur layers */
+@media (max-width: 900px) {
+  .topbar, .ws-sidebar, .float-dock, .row-detail-sheet, .modal-backdrop, .swipe-hint-toast, .hero-wallet-pocket {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* Complete reduced-motion accessibility coverage */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media (max-width: 480px) {

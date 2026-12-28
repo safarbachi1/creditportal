@@ -3558,6 +3558,10 @@ html[data-theme="dark"] .lp-sel-pill.active { color: #0b141a; }
   background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border);
 }
 .lp-live-dot { width: 5.5px; height: 5.5px; border-radius: 50%; background: #10b981; }
+.lp-live-pill.is-pilot { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
+.lp-live-pill.is-pilot .lp-live-dot { background: #f59e0b; }
+.lp-live-pill.is-disabled { background: var(--neutral-bg); color: var(--neutral-text); border-color: var(--neutral-border); }
+.lp-live-pill.is-disabled .lp-live-dot { background: #94a3b8; }
 .lp-prov-desc { margin: 0; font-size: 11.6px; color: var(--text-muted); line-height: 1.66; }
 .lp-prov-cats { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; }
 .lp-cat-chip {

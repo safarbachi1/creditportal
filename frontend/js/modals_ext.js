@@ -337,15 +337,25 @@ export function buildNewPolicyModal() {
 }
 
 export function buildEditProviderModal(prov) {
+  let tags = [];
+  let cats = [];
+  try { tags = Array.isArray(prov.card_tags) ? prov.card_tags : JSON.parse(prov.card_tags_json || '[]'); } catch { tags = []; }
+  try { cats = Array.isArray(prov.card_categories) ? prov.card_categories : JSON.parse(prov.card_categories_json || '[]'); } catch { cats = []; }
+  const feePct = (Number(prov.fee_bps || 0) / 100).toFixed(2).replace(/\.?0+$/, '');
+  const catSet = new Set(cats);
+  const subVal = prov.card_subtitle || '';
+  const descVal = prov.card_description || prov.stores_summary || '';
+  const colorVal = /^#[0-9a-fA-F]{6}$/.test(prov.color_hex || '') ? prov.color_hex : '#0f766e';
+
   return {
-    title: `ویرایش تامین‌کننده: ${prov.name}`,
+    title: `ویرایش تامین‌کننده و کارت نمایشی: ${prov.name}`,
     body: `
       <form id="editProvForm" class="stack">
         <input type="hidden" id="epId" value="${escapeHtml(prov.id)}" />
         <div class="grid-2">
-          <div class="field"><label class="label">نام</label><input id="epName" class="input" value="${escapeHtml(prov.name)}" required /></div>
+          <div class="field"><label class="label">نام تامین‌کننده</label><input id="epName" class="input" value="${escapeHtml(prov.name)}" required /></div>
           <div class="field">
-            <label class="label">وضعیت</label>
+            <label class="label">وضعیت نمایش و فعالیت</label>
             <select id="epStatus" class="select">
               <option value="active" ${prov.status === 'active' ? 'selected' : ''}>فعال</option>
               <option value="pilot" ${prov.status === 'pilot' ? 'selected' : ''}>پایلوت</option>
@@ -353,12 +363,27 @@ export function buildEditProviderModal(prov) {
             </select>
           </div>
         </div>
+        <div class="grid-3">
+          <div class="field"><label class="label">درصد کارمزد (٪)</label><input id="epFeePct" class="input tnum" type="number" step="0.01" min="0" max="25" value="${escapeHtml(feePct)}" required /></div>
+          <div class="field"><label class="label">حداکثر اقساط (ماه)</label><input id="epMaxInst" class="input tnum" type="number" min="1" max="36" value="${Number(prov.max_installments || 12)}" required /></div>
+          <div class="field"><label class="label">رنگ شاخص کارت</label><input id="epColor" class="input" type="color" value="${escapeHtml(colorVal)}" style="padding:3px;height:40px;" /></div>
+        </div>
+        <div class="field"><label class="label">زیرعنوان روی کارت صفحه اصلی</label><input id="epSub" class="input" maxlength="100" value="${escapeHtml(subVal)}" placeholder="مثلاً: خرید اقساطی آنلاین و پذیرندگان" /></div>
+        <div class="field"><label class="label">توضیح نمایشی روی کارت</label><textarea id="epDesc" class="textarea" maxlength="320" rows="2" placeholder="توضیح کوتاه خدمات پذیرنده روی صفحه اصلی">${escapeHtml(descVal)}</textarea></div>
+        <div class="field"><label class="label">برچسب‌ها / دسته‌های روی کارت (با ویرگول جدا کنید)</label><input id="epTags" class="input" value="${escapeHtml(tags.join('، '))}" placeholder="دیجی‌کالا، کالای دیجیتال، لوازم خانگی" /></div>
+        <div class="field">
+          <label class="label">تخصیص به فیلترهای صفحه اصلی</label>
+          <div class="row" style="gap:14px;flex-wrap:wrap;padding:6px 0;">
+            <label class="row text-sm" style="gap:6px;"><input type="checkbox" class="ep-cat-cb" value="online" ${catSet.has('online') ? 'checked' : ''} /> خرید آنلاین</label>
+            <label class="row text-sm" style="gap:6px;"><input type="checkbox" class="ep-cat-cb" value="store" ${catSet.has('store') ? 'checked' : ''} /> حضوری</label>
+            <label class="row text-sm" style="gap:6px;"><input type="checkbox" class="ep-cat-cb" value="welfare" ${catSet.has('welfare') ? 'checked' : ''} /> رفاهی و بیمه</label>
+          </div>
+        </div>
         <div class="field"><label class="label">Base URL (HTTPS)</label><input id="epUrl" class="input mono" type="url" value="${escapeHtml(prov.base_url)}" required /></div>
         <div class="grid-2">
-          <div class="field"><label class="label">کارمزد (bps)</label><input id="epFee" class="input tnum" type="number" value="${prov.fee_bps}" required /></div>
           <div class="field"><label class="label">احراز اصالت</label><input id="epAuth" class="input mono" value="${escapeHtml(prov.auth_scheme)}" required /></div>
+          <label class="row text-sm" style="align-self:end;padding-bottom:8px;"><input id="epDeliv" type="checkbox" ${prov.requires_delivery_confirm ? 'checked' : ''} /> نیازمند اعلام تحویل (deliver)</label>
         </div>
-        <label class="row text-sm"><input id="epDeliv" type="checkbox" ${prov.requires_delivery_confirm ? 'checked' : ''} /> نیازمند اعلام تحویل (deliver)</label>
       </form>
     `,
     foot: `<button type="button" class="btn btn-outline" data-action="close-modal">انصراف</button><button type="submit" form="editProvForm" class="btn btn-primary">ذخیره تغییرات</button>`,

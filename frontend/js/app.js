@@ -14,7 +14,7 @@ import {
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
-const MOD_VER = '38';
+const MOD_VER = '39';
 const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
 const lazyPending = {};
 const LAZY_IMPORTERS = {
@@ -1702,15 +1702,25 @@ document.addEventListener('submit', async (ev) => {
       });
       closeModal(); toast('تامین‌کننده جدید افزوده شد.'); await loadAdminTab('providers_api');
     } else if (f.id === 'editProvForm') {
+      const feePctVal = Number(document.getElementById('epFeePct').value);
+      const cats = Array.from(document.querySelectorAll('.ep-cat-cb:checked')).map((el) => el.value);
+      const tagsRaw = document.getElementById('epTags').value.trim();
       await apiRequest('PUT', `/api/v1/admin/providers/${encodeURIComponent(document.getElementById('epId').value)}`, {
         name: document.getElementById('epName').value.trim(),
         status: document.getElementById('epStatus').value,
         base_url: document.getElementById('epUrl').value.trim(),
-        fee_bps: Number(document.getElementById('epFee').value),
+        fee_bps: Math.max(0, Math.min(2500, Math.round((Number.isFinite(feePctVal) ? feePctVal : 0) * 100))),
+        max_installments: Number(document.getElementById('epMaxInst').value || 12),
+        color_hex: document.getElementById('epColor').value,
+        card_subtitle: document.getElementById('epSub').value.trim(),
+        card_description: document.getElementById('epDesc').value.trim(),
+        card_tags: tagsRaw,
+        card_categories: cats,
         auth_scheme: document.getElementById('epAuth').value.trim(),
         requires_delivery_confirm: document.getElementById('epDeliv').checked,
       });
-      closeModal(); toast('تامین‌کننده به‌روزرسانی شد.'); await loadAdminTab('providers_api');
+      closeModal(); toast('تامین‌کننده و کارت نمایشی به‌روزرسانی شد.');
+      await Promise.all([loadAdminTab('providers_api'), loadPublicData()]);
     } else if (f.id === 'newReconForm') {
       await apiRequest('POST', '/api/v1/admin/reconciliations', {
         provider_id: document.getElementById('nrProv').value,

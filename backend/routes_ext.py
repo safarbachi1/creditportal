@@ -1259,12 +1259,43 @@ def handle_extended_route(
             auth_scheme = str(body.get("auth_scheme") or pr["auth_scheme"])[:80]
             name = str(body.get("name") or pr["name"])[:80]
             req_deliv = 1 if body.get("requires_delivery_confirm", bool(pr["requires_delivery_confirm"])) else 0
+            color_hex = str(body.get("color_hex") or pr["color_hex"]).strip()
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", color_hex):
+                color_hex = pr["color_hex"]
+            card_subtitle = str(body.get("card_subtitle", pr["card_subtitle"] if "card_subtitle" in pr.keys() else "") or "").strip()[:100]
+            card_description = str(body.get("card_description", pr["card_description"] if "card_description" in pr.keys() else "") or "").strip()[:320]
+            max_inst = require_positive_int(body, "max_installments", 1, 36) if "max_installments" in body else (
+                int(pr["max_installments"]) if "max_installments" in pr.keys() and pr["max_installments"] else 12
+            )
+            if "card_tags" in body:
+                raw_tags = body.get("card_tags")
+                if isinstance(raw_tags, list):
+                    tags_list = [str(x).strip()[:28] for x in raw_tags if str(x).strip()][:8]
+                else:
+                    tags_list = [x.strip()[:28] for x in re.split(r"[,،\n]+", str(raw_tags or "")) if x.strip()][:8]
+                card_tags_json = json.dumps(tags_list, ensure_ascii=False)
+            else:
+                card_tags_json = pr["card_tags_json"] if "card_tags_json" in pr.keys() else "[]"
+            allowed_cats = {"online", "store", "welfare"}
+            if "card_categories" in body:
+                raw_cats = body.get("card_categories")
+                cats_list = [str(x).strip().lower() for x in (raw_cats if isinstance(raw_cats, list) else []) if str(x).strip().lower() in allowed_cats]
+                card_cats_json = json.dumps(list(dict.fromkeys(cats_list)), ensure_ascii=False)
+            else:
+                card_cats_json = pr["card_categories_json"] if "card_categories_json" in pr.keys() else "[]"
             conn.execute(
                 """
-                UPDATE providers SET name=?, base_url=?, fee_bps=?, status=?, auth_scheme=?, requires_delivery_confirm=?
+                UPDATE providers
+                SET name=?, base_url=?, fee_bps=?, status=?, auth_scheme=?, requires_delivery_confirm=?,
+                    color_hex=?, card_subtitle=?, card_description=?, card_tags_json=?,
+                    card_categories_json=?, max_installments=?
                 WHERE id=?
                 """,
-                (name, base_url, fee_bps, status, auth_scheme, req_deliv, pid),
+                (
+                    name, base_url, fee_bps, status, auth_scheme, req_deliv,
+                    color_hex, card_subtitle, card_description, card_tags_json,
+                    card_cats_json, max_inst, pid,
+                ),
             )
             write_audit(
                 conn, actor_id=principal.principal_id, actor_name=principal.display_name,

@@ -211,10 +211,26 @@ function getProviderMeta(p) {
     glyph: (p?.name || 'ر').trim().charAt(0),
     maxMonths: 12,
   };
+  const dbCats = Array.isArray(p?.card_categories) && p.card_categories.length ? p.card_categories.join(' ') : base.cats;
+  const dbTags = Array.isArray(p?.card_tags) && p.card_tags.length ? p.card_tags : base.tags;
+  const dbColor = /^#[0-9a-fA-F]{6}$/.test(p?.color_hex || '') ? p.color_hex : '';
   const feeBps = Number.isFinite(Number(p?.fee_bps)) ? Number(p.fee_bps) : 100;
-  // Convert total fee_bps from DB cleanly to monthly estimate percentage (minimum 0.1% display precision)
+  const maxMonths = Number.isFinite(Number(p?.max_installments)) && Number(p.max_installments) > 0
+    ? Number(p.max_installments)
+    : base.maxMonths;
+  // Convert total fee_bps from DB cleanly to monthly estimate percentage
   const monthlyRate = Math.max(0, feeBps / 10000);
-  return { ...base, feeBps, monthlyRate };
+  return {
+    ...base,
+    cats: dbCats,
+    sub: p?.card_subtitle || base.sub,
+    desc: p?.card_description || base.desc,
+    tags: dbTags,
+    logoBg: dbColor ? `linear-gradient(135deg,${dbColor},#0f766e)` : base.logoBg,
+    maxMonths,
+    feeBps,
+    monthlyRate,
+  };
 }
 
 function renderDailyCardClassic(todayData, compact = false) {
@@ -416,7 +432,7 @@ function renderLandingClassic(state) {
                   <span class="badge badge-success prov-live-badge"><span class="prov-pulse-dot"></span>فعال</span>
                 </div>
                 <div class="text-xs text-muted" style="line-height:1.7;">
-                  ${escapeHtml(providerFriendly[p.id] || p.stores_summary || '')}
+                  ${escapeHtml(p.card_description || providerFriendly[p.id] || p.stores_summary || '')}
                 </div>
               </div>
             `).join('')}
@@ -663,12 +679,13 @@ function renderLandingModern(state) {
                         <div class="lp-prov-sub">${escapeHtml(pm.sub)}</div>
                       </div>
                     </div>
-                    <span class="lp-live-pill"><span class="lp-live-dot"></span>فعال</span>
+                    <span class="lp-live-pill ${p.status === 'active' ? '' : (p.status === 'pilot' ? 'is-pilot' : 'is-disabled')}"><span class="lp-live-dot"></span>${p.status === 'active' ? 'فعال' : (p.status === 'pilot' ? 'پایلوت' : 'غیرفعال')}</span>
                   </div>
                   <p class="lp-prov-desc">${escapeHtml(pm.desc)}</p>
                   <div class="lp-prov-cats">
                     ${pm.tags.map((tag) => `<span class="lp-cat-chip">${escapeHtml(tag)}</span>`).join('')}
                     <span class="lp-cat-chip lp-cat-fee tnum">کارمزد: ${toFa((pm.feeBps / 100).toFixed(2).replace(/\.?0+$/, ''))}٪</span>
+                    <span class="lp-cat-chip tnum">تا ${toFa(pm.maxMonths)} قسط</span>
                   </div>
                 </div>
               `;

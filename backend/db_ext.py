@@ -269,6 +269,57 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
     if "purpose" not in otp_cols:
         conn.execute("ALTER TABLE otp_challenges ADD COLUMN purpose TEXT NOT NULL DEFAULT 'login'")
 
+    # Editable landing-card presentation fields for providers (managed from Admin Console).
+    prov_cols = {r["name"] for r in conn.execute("PRAGMA table_info(providers)").fetchall()}
+    if "card_subtitle" not in prov_cols:
+        conn.execute("ALTER TABLE providers ADD COLUMN card_subtitle TEXT NOT NULL DEFAULT ''")
+    if "card_description" not in prov_cols:
+        conn.execute("ALTER TABLE providers ADD COLUMN card_description TEXT NOT NULL DEFAULT ''")
+    if "card_tags_json" not in prov_cols:
+        conn.execute("ALTER TABLE providers ADD COLUMN card_tags_json TEXT NOT NULL DEFAULT '[]'")
+    if "card_categories_json" not in prov_cols:
+        conn.execute("ALTER TABLE providers ADD COLUMN card_categories_json TEXT NOT NULL DEFAULT '[]'")
+    if "max_installments" not in prov_cols:
+        conn.execute("ALTER TABLE providers ADD COLUMN max_installments INTEGER NOT NULL DEFAULT 12")
+
+    # Populate initial editable card copy once if empty
+    default_cards = {
+        "digipay": (
+            "خرید اقساطی آنلاین و پذیرندگان",
+            "اتصال مستقیم به دیجی‌کالا و شبکه فروشگاه‌های آنلاین و حضوری طرف قرارداد با تایید تحویل خودکار.",
+            ["دیجی‌کالا", "کالای دیجیتال", "لوازم خانگی"],
+            ["online", "store"],
+            12,
+        ),
+        "tara": (
+            "بارکد حضوری و خرید آنلاین",
+            "خرید سریع از فروشگاه‌های زنجیره‌ای، پوشاک، لوازم خانگی و خدمات درمانی با بارکد یک‌بارمصرف.",
+            ["هایپرمارکت", "پوشاک", "درمانی"],
+            ["online", "store"],
+            10,
+        ),
+        "nesiba": (
+            "کیف اعتبار رفاهی سازمانی",
+            "بهره‌مندی از خدمات رفاهی، بیمه تکمیلی، گردشگری و رزرو هتل‌های طرف قرارداد با شناسه مستعار.",
+            ["بیمه", "گردشگری", "رفاهی"],
+            ["welfare", "online"],
+            12,
+        ),
+    }
+    for pid, (sub, desc, tags, cats, max_m) in default_cards.items():
+        conn.execute(
+            """
+            UPDATE providers
+            SET card_subtitle = CASE WHEN card_subtitle = '' THEN ? ELSE card_subtitle END,
+                card_description = CASE WHEN card_description = '' THEN ? ELSE card_description END,
+                card_tags_json = CASE WHEN card_tags_json IN ('', '[]') THEN ? ELSE card_tags_json END,
+                card_categories_json = CASE WHEN card_categories_json IN ('', '[]') THEN ? ELSE card_categories_json END,
+                max_installments = CASE WHEN max_installments IS NULL OR max_installments <= 0 THEN ? ELSE max_installments END
+            WHERE id = ?
+            """,
+            (sub, desc, json.dumps(tags, ensure_ascii=False), json.dumps(cats, ensure_ascii=False), max_m, pid),
+        )
+
     # Performance composite indexes on hot queries (safe after column migrations).
     conn.executescript("""
         CREATE INDEX IF NOT EXISTS idx_sessions_active

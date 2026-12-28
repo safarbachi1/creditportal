@@ -697,8 +697,26 @@ def make_handler(app: RasaApplication):
 
             if method == "GET" and path == "/api/v1/public/overview":
                 providers = conn.execute(
-                    "SELECT id, code, name, integration_pattern, auth_scheme, fee_bps, stores_summary, uptime_pct, color_hex, status FROM providers ORDER BY id"
+                    """
+                    SELECT id, code, name, integration_pattern, auth_scheme, fee_bps,
+                           stores_summary, uptime_pct, color_hex, status,
+                           card_subtitle, card_description, card_tags_json,
+                           card_categories_json, max_installments
+                    FROM providers ORDER BY id
+                    """
                 ).fetchall()
+                prov_list = []
+                for r in providers:
+                    d = dict(r)
+                    try:
+                        d["card_tags"] = json.loads(d.pop("card_tags_json", "[]") or "[]")
+                    except (ValueError, TypeError):
+                        d["card_tags"] = []
+                    try:
+                        d["card_categories"] = json.loads(d.pop("card_categories_json", "[]") or "[]")
+                    except (ValueError, TypeError):
+                        d["card_categories"] = []
+                    prov_list.append(d)
                 ui_rows = {
                     r["key"]: r["value"]
                     for r in conn.execute("SELECT key, value FROM ui_settings WHERE key IN ('login_animation_model', 'ui_design_mode')").fetchall()
@@ -709,7 +727,7 @@ def make_handler(app: RasaApplication):
                     "env": app.settings.env,
                     "login_animation_model": login_anim,
                     "ui_design_mode": design_mode,
-                    "providers": [dict(r) for r in providers],
+                    "providers": prov_list,
                     "stats": {
                         "active_providers": sum(1 for r in providers if r["status"] == "active"),
                         "total_employees": conn.execute("SELECT COUNT(*) AS c FROM employees WHERE status = 'active'").fetchone()["c"],

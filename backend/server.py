@@ -695,7 +695,7 @@ def make_handler(app: RasaApplication):
 
             if method == "GET" and path == "/api/v1/public/overview":
                 providers = conn.execute(
-                    "SELECT id, code, name, integration_pattern, auth_scheme, stores_summary, uptime_pct, color_hex, status FROM providers ORDER BY id"
+                    "SELECT id, code, name, integration_pattern, auth_scheme, fee_bps, stores_summary, uptime_pct, color_hex, status FROM providers ORDER BY id"
                 ).fetchall()
                 anim_row = conn.execute(
                     "SELECT value FROM ui_settings WHERE key = 'login_animation_model'"

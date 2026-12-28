@@ -300,6 +300,7 @@ def handle_extended_route(
             "today_events": today_events,
             "nearest_event": nearest_payload,
             "hadith": chosen_hadith,
+            "hadiths": [{"id": x["id"], "text": x["text"], "source": x["source"]} for x in hadiths],
             "upcoming_events": [item for _, item in upcoming_sorted[:8]],
         })
         return True

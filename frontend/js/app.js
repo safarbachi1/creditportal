@@ -14,7 +14,7 @@ import {
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
-const MOD_VER = '30';
+const MOD_VER = '31';
 const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
 const lazyPending = {};
 const LAZY_IMPORTERS = {
@@ -290,6 +290,7 @@ function render() {
     requestAnimationFrame(() => {
       syncProviderCarouselOverflow();
       applyHeroScenarioStage(heroStageIdx);
+      bindLandingInteractions();
     });
   }
   if (state.portal === 'admin' && state.adminTab === 'dashboard') {
@@ -759,6 +760,7 @@ document.addEventListener('click', async (ev) => {
     requestAnimationFrame(() => {
       syncProviderCarouselOverflow();
       applyHeroScenarioStage(heroStageIdx);
+      bindLandingInteractions();
     });
   }
   if (state.portal === 'admin' && state.adminTab === 'dashboard') {
@@ -772,6 +774,21 @@ document.addEventListener('click', async (ev) => {
       toggleMobileSidebarDom(!state.sidebarOpen);
     }
     else if (a === 'scroll-top') window.scrollTo({ top: 0, behavior: 'smooth' });
+    else if (a === 'lp-next-hadith') {
+      const list = state.todayData?.hadiths || [];
+      const box = document.getElementById('lpHadithBox');
+      if (list.length > 1 && box) {
+        const curIdx = Number(box.dataset.idx || 0);
+        const nextIdx = (curIdx + 1) % list.length;
+        const h = list[nextIdx];
+        box.classList.add('swap');
+        setTimeout(() => {
+          box.dataset.idx = String(nextIdx);
+          box.innerHTML = `«${escapeHtml(h.text)}» <span class="lp-hadith-src">— ${escapeHtml(h.source)}</span>`;
+          box.classList.remove('swap');
+        }, 180);
+      }
+    }
     else if (a === 'hero-set-stage') {
       const s = Number(btn.dataset.stage || 1);
       heroStageIdx = Math.max(1, Math.min(4, s));
@@ -2124,6 +2141,8 @@ function applyHeroScenarioStage(idx) {
   if (chipTxt) chipTxt.textContent = meta.chip;
   const pill = document.getElementById('heroCardPill');
   if (pill) pill.textContent = meta.pill;
+  const amtEl = document.getElementById('heroScenarioAmount');
+  if (amtEl) amtEl.textContent = idx === 4 ? 'ثبت‌شده در کارتابل' : '۴,۵۰۰,۰۰۰ تومان';
   const beam = document.getElementById('heroFlowBeam');
   if (beam) beam.style.transform = `scaleX(${parseFloat(meta.pct) / 100})`;
   stage.querySelectorAll('.hf-step').forEach((el) => {
@@ -2155,6 +2174,135 @@ function syncProviderCarouselOverflow() {
   const track = document.getElementById('provCarouselTrack');
   if (!wrap || !track) return;
   wrap.classList.toggle('has-overflow', track.scrollWidth > track.clientWidth + 4);
+}
+
+let lpRevealObserver = null;
+function bindLandingInteractions() {
+  // 1. 3D pointer tilt on interactive hero card shell
+  const shell = document.getElementById('heroScenarioStage');
+  if (shell && !shell.dataset.tiltBound) {
+    shell.dataset.tiltBound = '1';
+    shell.addEventListener('pointermove', (e) => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const r = shell.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      const y = (e.clientY - r.top) / r.height;
+      shell.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
+      shell.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+      shell.style.transform = `rotateY(${((x - 0.5) * 8).toFixed(2)}deg) rotateX(${((0.5 - y) * 6).toFixed(2)}deg)`;
+    });
+    shell.addEventListener('pointerleave', () => { shell.style.transform = ''; });
+  }
+
+  // 2. Real DB-connected Credit & Installment Simulator
+  const slider = document.getElementById('lpSimSlider');
+  if (slider && !slider.dataset.simBound) {
+    slider.dataset.simBound = '1';
+    let curFeeBps = Number(document.querySelector('#lpSimProvRow .lp-sel-pill.active')?.dataset.feeBps || 150);
+    let curMonths = 6;
+    const ceiling = 100000000;
+    const updateSim = () => {
+      const amt = Number(slider.value || 25000000);
+      const fee = Math.round(amt * (curFeeBps / 10000));
+      const total = amt + fee;
+      const monthly = Math.round(total / curMonths);
+      const pct = Math.min(100, Math.round((amt / ceiling) * 100));
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('lpSimAmountLabel', formatExactToman(amt));
+      setTxt('lpSimMonthsLabel', `${toFa(curMonths)} ماهه`);
+      setTxt('lpSimProvFee', `کارمزد کل ${toFa((curFeeBps / 100).toFixed(2).replace(/\.?0+$/, ''))}٪`);
+      setTxt('lpSimMonthlyOut', toFa(monthly.toLocaleString('en-US')));
+      setTxt('lpSimTotalOut', formatExactToman(total));
+      setTxt('lpSimFeeOut', formatExactToman(fee));
+      setTxt('lpSimRemainOut', formatExactToman(Math.max(0, ceiling - amt)));
+      setTxt('lpSimPctText', `${toFa(pct)}٪`);
+      const fill = document.getElementById('lpSimBarFill');
+      if (fill) fill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
+    };
+    slider.addEventListener('input', updateSim);
+    document.querySelectorAll('.lp-preset-btn').forEach((b) => {
+      b.addEventListener('click', () => { slider.value = b.dataset.lpAmt; updateSim(); });
+    });
+    document.querySelectorAll('#lpSimProvRow .lp-sel-pill').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#lpSimProvRow .lp-sel-pill').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        curFeeBps = Number(b.dataset.feeBps || 100);
+        const maxM = Number(b.dataset.max || 12);
+        if (curMonths > maxM) curMonths = maxM;
+        updateSim();
+      });
+    });
+    document.querySelectorAll('#lpSimMonthsRow .lp-sel-pill').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#lpSimMonthsRow .lp-sel-pill').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        curMonths = Number(b.dataset.lpM || 6);
+        updateSim();
+      });
+    });
+    updateSim();
+  }
+
+  // 3. Provider category filter
+  const provFilter = document.getElementById('lpProvFilterRow');
+  if (provFilter && !provFilter.dataset.bound) {
+    provFilter.dataset.bound = '1';
+    provFilter.querySelectorAll('.lp-sel-pill').forEach((b) => {
+      b.addEventListener('click', () => {
+        provFilter.querySelectorAll('.lp-sel-pill').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        const cat = b.dataset.lpCat;
+        document.querySelectorAll('.lp-prov-card').forEach((c) => {
+          c.classList.toggle('is-filtered-out', cat !== 'all' && !(c.dataset.lpCats || '').includes(cat));
+        });
+        syncProviderCarouselOverflow();
+      });
+    });
+  }
+
+  // 4. Searchable + Category-filtered FAQ
+  const faqSearch = document.getElementById('lpFaqSearch');
+  const faqCats = document.getElementById('lpFaqCatRow');
+  if (faqSearch && !faqSearch.dataset.bound) {
+    faqSearch.dataset.bound = '1';
+    let activeCat = 'all';
+    const applyFaq = () => {
+      const q = faqSearch.value.trim().toLowerCase();
+      document.querySelectorAll('#lpFaqGrid .lp-faq-card').forEach((c) => {
+        const okCat = activeCat === 'all' || c.dataset.lpFcat === activeCat;
+        const okQ = !q || c.textContent.toLowerCase().includes(q);
+        c.classList.toggle('is-filtered-out', !(okCat && okQ));
+      });
+    };
+    faqSearch.addEventListener('input', applyFaq);
+    if (faqCats) {
+      faqCats.querySelectorAll('.lp-sel-pill').forEach((b) => {
+        b.addEventListener('click', () => {
+          faqCats.querySelectorAll('.lp-sel-pill').forEach((x) => x.classList.remove('active'));
+          b.classList.add('active');
+          activeCat = b.dataset.lpFcat || 'all';
+          applyFaq();
+        });
+      });
+    }
+  }
+
+  // 5. Smooth scroll-reveal observer
+  const items = document.querySelectorAll('.lp-reveal');
+  if (items.length) {
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      items.forEach((el) => el.classList.add('is-in'));
+    } else {
+      if (lpRevealObserver) lpRevealObserver.disconnect();
+      lpRevealObserver = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) { e.target.classList.add('is-in'); lpRevealObserver.unobserve(e.target); }
+        });
+      }, { threshold: 0.08 });
+      items.forEach((el) => lpRevealObserver.observe(el));
+    }
+  }
 }
 
 let swipeHintTimer = null;

@@ -897,9 +897,14 @@ html[data-theme="dark"] .step-flow-3 { animation-name: stepStageDark3; }
 html[data-theme="light"] .sidebar { background: #f4f7f7; }
 .sb-profile {
   display: flex; align-items: center; gap: 10px;
-  padding: 10px 11px; border-radius: 12px;
-  background: var(--surface); border: 1px solid var(--border);
-  box-shadow: var(--shadow-xs);
+  padding: 10px 11px; border-radius: 11px;
+  background: var(--surface);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.025);
+}
+html[data-theme="dark"] .sb-profile {
+  border-color: rgba(148, 163, 184, 0.12);
+  box-shadow: none;
 }
 .avatar {
   width: 38px; height: 38px; border-radius: 11px;
@@ -909,17 +914,20 @@ html[data-theme="light"] .sidebar { background: #f4f7f7; }
 }
 .sb-nav { display: flex; flex-direction: column; gap: 9px; }
 
-/* Card-Framed Sidebar Menus with Teal Right-Edge Accent Stripe */
+/* Minimal Hairline Sidebar Cards (Active-Only Teal Indicator Pill) */
 .sb-card {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-right: 4px solid #0d9488;
-  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  border-radius: 11px;
   padding: 5px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.025);
+}
+html[data-theme="dark"] .sb-card {
+  border-color: rgba(148, 163, 184, 0.12);
+  box-shadow: none;
 }
 .sb-item-main {
   display: inline-flex; align-items: center; gap: 9px; min-width: 0; flex: 1;
@@ -927,13 +935,17 @@ html[data-theme="light"] .sidebar { background: #f4f7f7; }
 .sb-item-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-divider {
   height: 1px;
-  background: var(--row-sep);
-  margin: 2px 8px;
+  background: rgba(15, 23, 42, 0.05);
+  margin: 3px 10px;
+}
+html[data-theme="dark"] .sb-divider {
+  background: rgba(148, 163, 184, 0.1);
 }
 .sb-link {
+  position: relative;
   font-family: var(--font); font-size: 13px; font-weight: 500;
   width: 100%; text-align: right; border: none; background: transparent;
-  padding: 9px 10px; border-radius: 9px; cursor: pointer;
+  padding: 9px 10px; border-radius: 8px; cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   color: var(--text-muted);
   transition: background 0.14s ease, color 0.14s ease;
@@ -943,14 +955,27 @@ html[data-theme="light"] .sidebar { background: #f4f7f7; }
 .sb-link:hover { background: var(--surface-hover); color: var(--text); }
 .sb-link:hover .icon { color: var(--primary-bright); }
 .sb-link.active {
-  background: var(--primary-soft);
+  background: #f0fdfa;
   color: var(--primary);
   font-weight: 700;
 }
+.sb-link.active::before {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 99px;
+  background: #0d9488;
+}
 .sb-link.active .icon { color: var(--primary-bright); }
 html[data-theme="dark"] .sb-link.active {
-  background: rgba(20, 184, 166, 0.18);
+  background: rgba(20, 184, 166, 0.14);
   color: #5eead4;
+}
+html[data-theme="dark"] .sb-link.active::before {
+  background: #2dd4bf;
 }
 
 .sb-group { display: flex; flex-direction: column; gap: 2px; }
@@ -971,10 +996,14 @@ html[data-theme="dark"] .sb-link.active {
 
 .sb-subnav {
   display: none; flex-direction: column; gap: 2px;
-  padding-top: 3px; border-top: 1px solid var(--row-sep); margin-top: 2px;
+  padding-top: 3px; border-top: 1px solid rgba(15, 23, 42, 0.05); margin-top: 2px;
+}
+html[data-theme="dark"] .sb-subnav {
+  border-top-color: rgba(148, 163, 184, 0.1);
 }
 .sb-group.open .sb-subnav { display: flex; }
 .sb-sublink {
+  position: relative;
   font-family: var(--font); font-size: 12.4px; font-weight: 500;
   width: 100%; border: none; background: transparent; cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -986,11 +1015,28 @@ html[data-theme="dark"] .sb-link.active {
 .sb-sublink:hover { background: var(--surface-hover); color: var(--text); }
 .sb-sublink:hover .icon { color: var(--primary-bright); }
 .sb-sublink.active {
-  background: var(--surface-alt);
+  background: #f0fdfa;
   color: var(--primary);
   font-weight: 700;
 }
+.sb-sublink.active::before {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: 99px;
+  background: #0d9488;
+}
 .sb-sublink.active .icon { color: var(--primary-bright); }
+html[data-theme="dark"] .sb-sublink.active {
+  background: rgba(20, 184, 166, 0.14);
+  color: #5eead4;
+}
+html[data-theme="dark"] .sb-sublink.active::before {
+  background: #2dd4bf;
+}
 
 /* Numeric Notification Badge on Sidebar Menus */
 .sb-badge {
@@ -1037,7 +1083,8 @@ html[data-theme="dark"] .sb-link.active {
 .sb-foot-link:hover { background: var(--surface-hover); color: var(--text); }
 .sb-foot-logout { color: var(--danger); font-weight: 700; }
 .sb-foot-logout:hover { background: var(--danger-bg); color: var(--danger); }
-.sb-meta-box { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 11.5px; }
+.sb-meta-box { background: var(--surface); border: 1px solid rgba(15, 23, 42, 0.06); border-radius: 11px; padding: 10px 11px; font-size: 11.5px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.02); }
+html[data-theme="dark"] .sb-meta-box { border-color: rgba(148, 163, 184, 0.12); box-shadow: none; }
 
 .main-area {
   flex: 1; min-width: 0; padding: 22px 76px 96px 26px;
@@ -2274,13 +2321,17 @@ html[data-theme="dark"] .rp-stage {
    Live Session Countdown Box & Admin Group Timeout Policies
    ========================================================================= */
 .session-timer-box {
-  background: var(--surface-alt);
-  border: 1px solid var(--border-strong);
-  border-right: 3px solid #0d9488;
-  border-radius: 10px;
-  padding: 9px 10px;
-  display: flex; flex-direction: column; gap: 5px;
+  background: var(--surface);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 11px;
+  padding: 9px 11px;
+  display: flex; flex-direction: column; gap: 6px;
   margin-bottom: 6px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.02);
+}
+html[data-theme="dark"] .session-timer-box {
+  border-color: rgba(148, 163, 184, 0.12);
+  box-shadow: none;
 }
 .session-timer-box.is-compact {
   flex-direction: row; align-items: center; justify-content: space-between;
@@ -2288,12 +2339,12 @@ html[data-theme="dark"] .rp-stage {
   background: var(--surface);
 }
 .session-timer-box.is-warn {
-  border-right-color: #d97706;
-  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(245, 158, 11, 0.06);
 }
 .session-timer-box.is-danger {
-  border-right-color: #e11d48;
-  background: rgba(225, 29, 72, 0.09);
+  border-color: rgba(225, 29, 72, 0.4);
+  background: rgba(225, 29, 72, 0.07);
   animation: timerPulse 1.2s ease-in-out infinite;
 }
 @keyframes timerPulse {
@@ -2317,7 +2368,7 @@ html[data-theme="dark"] .rp-stage {
   direction: ltr; letter-spacing: 0.04em;
 }
 .st-track {
-  width: 100%; height: 4px; border-radius: 999px;
+  width: 100%; height: 3px; border-radius: 999px;
   background: rgba(15, 23, 42, 0.08); overflow: hidden;
 }
 html[data-theme="dark"] .st-track { background: rgba(255, 255, 255, 0.1); }

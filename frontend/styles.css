@@ -1535,21 +1535,18 @@ body.sidebar-mobile-open .float-panel { display: none !important; }
 .guide-fab-btn {
   position: relative;
   font-family: var(--font);
-  font-size: 11px;
-  font-weight: 700;
-  min-width: 44px;
+  width: 44px;
   height: 44px;
-  padding: 0 11px;
-  border-radius: 13px;
-  border: 2px solid #0d9488;
+  padding: 0;
+  border-radius: 12px;
+  border: none;
   background: linear-gradient(135deg, #0d9488, #059669);
   color: #ffffff;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  box-shadow: 0 8px 22px rgba(13, 148, 136, 0.36);
+  box-shadow: 0 8px 22px rgba(13, 148, 136, 0.32);
   transition: transform 0.16s ease;
 }
 .guide-fab-btn * { pointer-events: none; }
@@ -1557,7 +1554,7 @@ body.sidebar-mobile-open .float-panel { display: none !important; }
 .guide-fab-ring {
   position: absolute;
   inset: -4px;
-  border-radius: 16px;
+  border-radius: 15px;
   border: 2px solid #10b981;
   animation: guideRingPulse 1.9s ease-out infinite;
   pointer-events: none;

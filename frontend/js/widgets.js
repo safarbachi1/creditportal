@@ -144,8 +144,7 @@ export function renderFloatingWidgets(state) {
     <div class="fab-stack fab-left ${state.guideOpen ? 'left-shifted' : ''}">
       <button type="button" class="guide-fab-btn" data-action="toggle-guide-drawer" title="راهنمای نقش و مراحل کار" aria-label="راهنما">
         <span class="guide-fab-ring" aria-hidden="true"></span>
-        ${state.guideOpen ? icon('x', 'icon-sm') : icon('bookOpen', 'icon-sm')}
-        <span class="guide-fab-label">راهنما</span>
+        ${state.guideOpen ? icon('x') : icon('bookOpen')}
       </button>
       <button type="button" class="fab-btn fab-dark" data-action="toggle-a11y-panel" title="دسترسی‌پذیری" aria-label="دسترسی‌پذیری">
         ${state.a11yOpen ? icon('x') : icon('a11y')}

@@ -119,12 +119,14 @@ function renderHeroCardStage() {
         </div>
         <div class="lp-credit-card">
           <div class="lp-card-sheen"></div>
-          <div class="lp-cc-check" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
-          </div>
           <div class="lp-cc-top">
             <div class="lp-cc-chip"></div>
-            <span class="lp-cc-badge" id="heroCardPill">انتخاب پذیرنده</span>
+            <div class="lp-cc-top-status">
+              <span class="lp-cc-badge" id="heroCardPill">انتخاب پذیرنده</span>
+              <span class="lp-cc-check" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+              </span>
+            </div>
           </div>
           <div class="lp-cc-num id-ltr">۶۲۱۹  ۸۶۱۰  ••••  ۹۱۰۴</div>
           <div class="lp-cc-meta">

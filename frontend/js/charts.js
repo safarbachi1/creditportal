@@ -9,9 +9,10 @@ export function destroyCharts() {
   activeCharts = [];
 }
 
-export function renderAdminCharts(dashboardData) {
+export function renderAdminCharts(dashboardData, opts = {}) {
   destroyCharts();
   if (!dashboardData || typeof window.Chart === 'undefined') return;
+  const skipAnim = Boolean(opts.skipAnim);
 
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const tickColor = isDark ? '#cbd5e1' : '#334155';
@@ -36,6 +37,7 @@ export function renderAdminCharts(dashboardData) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: skipAnim ? false : { duration: 420 },
         plugins: {
           legend: {
             position: 'bottom',
@@ -77,6 +79,7 @@ export function renderAdminCharts(dashboardData) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: skipAnim ? false : { duration: 420 },
         cutout: '66%',
         plugins: {
           legend: {

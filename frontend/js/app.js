@@ -129,6 +129,7 @@ const state = {
   empSessions: [],
 
   adminTab: 'dashboard',
+  adminChartsAnimated: false,
   adminDashboard: null,
   adminEmployees: [],
   adminEmpStatus: 'all',
@@ -260,7 +261,8 @@ function render() {
   }
   renderWidgets();
   if (state.portal === 'admin' && state.adminTab === 'dashboard') {
-    renderAdminCharts(state.adminDashboard);
+    renderAdminCharts(state.adminDashboard, { skipAnim: Boolean(state.adminChartsAnimated) });
+    state.adminChartsAnimated = true;
   }
   if (state.portal === 'admin' && state.adminTab === 'reports' && state.reportData) {
     requestAnimationFrame(() => scalePreviewSheets());
@@ -656,6 +658,44 @@ window.addEventListener('scroll', () => {
   }
 }, { passive: true });
 
+function toggleSidebarGroupDom(btn, mapObj) {
+  const g = btn.dataset.group;
+  const grpEl = btn.closest('.sb-group');
+  if (!grpEl) return;
+  const nextOpen = !grpEl.classList.contains('open');
+  mapObj[g] = nextOpen;
+  grpEl.classList.toggle('open', nextOpen);
+  btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  const groupBadge = grpEl.querySelector('.sb-group-meta .sb-badge');
+  if (groupBadge) groupBadge.style.display = nextOpen ? 'none' : '';
+}
+
+function syncGuideSpotlightDom() {
+  const activeTab = state.guideOpen ? (getGuideConfig(state).steps[state.guideStep || 0]?.tab || null) : null;
+  document.querySelectorAll('.sidebar [data-tab]').forEach((el) => {
+    el.classList.toggle('guide-spotlight', Boolean(activeTab && el.dataset.tab === activeTab));
+  });
+}
+
+function toggleMobileSidebarDom(open) {
+  state.sidebarOpen = open;
+  document.body.classList.toggle('sidebar-mobile-open', Boolean(open));
+  const sb = document.querySelector('.sidebar');
+  if (sb) sb.classList.toggle('open', Boolean(open));
+  const existingBd = document.querySelector('.sidebar-backdrop');
+  if (open && !existingBd) {
+    const ws = document.querySelector('.workspace');
+    if (ws) {
+      const bd = document.createElement('div');
+      bd.className = 'sidebar-backdrop';
+      bd.dataset.action = 'toggle-sidebar';
+      ws.prepend(bd);
+    }
+  } else if (!open && existingBd) {
+    existingBd.remove();
+  }
+}
+
 // Delegated Click Handler
 document.addEventListener('click', async (ev) => {
   if (ev.target.id === 'modalBackdrop') { closeModal(); return; }
@@ -675,21 +715,15 @@ document.addEventListener('click', async (ev) => {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       applyTheme(state.theme);
       if (state.portal === 'admin' && state.adminTab === 'dashboard') {
-        renderAdminCharts(state.adminDashboard);
+        renderAdminCharts(state.adminDashboard, { skipAnim: true });
       }
     } else if (a === 'toggle-admin-group') {
-      const g = btn.dataset.group;
-      const curEl = btn.closest('.sb-group');
-      const currentlyOpen = curEl ? curEl.classList.contains('open') : false;
-      state.openAdminGroups[g] = !currentlyOpen;
-      render();
+      toggleSidebarGroupDom(btn, state.openAdminGroups);
     } else if (a === 'toggle-emp-group') {
-      const g = btn.dataset.group;
-      const curEl = btn.closest('.sb-group');
-      const currentlyOpen = curEl ? curEl.classList.contains('open') : false;
-      state.openEmpGroups[g] = !currentlyOpen;
-      render();
-    } else if (a === 'toggle-sidebar') { state.sidebarOpen = !state.sidebarOpen; render(); }
+      toggleSidebarGroupDom(btn, state.openEmpGroups);
+    } else if (a === 'toggle-sidebar') {
+      toggleMobileSidebarDom(!state.sidebarOpen);
+    }
     else if (a === 'scroll-top') window.scrollTo({ top: 0, behavior: 'smooth' });
     else if (a === 'nav') await navigate(btn.dataset.portal);
     else if (a === 'nav-admin-role') {
@@ -739,7 +773,7 @@ document.addEventListener('click', async (ev) => {
       state.supportChat.push({ sender_type: 'auto', body: res.answer, suggest_escalate: res.suggest_escalate });
       renderWidgets();
     }
-    // Role Guide Drawer
+    // Role Guide Drawer (updates drawer + spotlight without resetting dashboard/charts)
     else if (a === 'toggle-guide-drawer') {
       state.guideOpen = !state.guideOpen;
       if (state.guideOpen) {
@@ -748,20 +782,24 @@ document.addEventListener('click', async (ev) => {
       } else {
         stopGuideAuto();
       }
-      render();
+      renderWidgets();
+      syncGuideSpotlightDom();
     } else if (a === 'guide-set-step') {
       stopGuideAuto();
       state.guideStep = Number(btn.dataset.idx || 0);
-      render();
+      renderWidgets();
+      syncGuideSpotlightDom();
     } else if (a === 'guide-prev') {
       stopGuideAuto();
       state.guideStep = Math.max(0, state.guideStep - 1);
-      render();
+      renderWidgets();
+      syncGuideSpotlightDom();
     } else if (a === 'guide-next') {
       stopGuideAuto();
       const total = getGuideConfig(state).steps.length;
       state.guideStep = Math.min(total - 1, state.guideStep + 1);
-      render();
+      renderWidgets();
+      syncGuideSpotlightDom();
     } else if (a === 'guide-toggle-auto') {
       if (state.guideAuto) stopGuideAuto();
       else startGuideAuto();
@@ -880,7 +918,18 @@ document.addEventListener('click', async (ev) => {
       toast('نشست ابطال شد.', 'info'); await navigate('landing');
     }
     // Employee Portal
-    else if (a === 'emp-tab') { state.empTab = btn.dataset.tab; state.sidebarOpen = false; await loadEmployeeData(); }
+    else if (a === 'emp-tab') {
+      const targetTab = btn.dataset.tab;
+      if (state.sidebarOpen) toggleMobileSidebarDom(false);
+      if (targetTab === state.empTab && state.empData) return;
+      state.empTab = targetTab;
+      if (state.empData && ['overview', 'providers', 'transactions', 'installments', 'privacy', 'support'].includes(targetTab)) {
+        markTabBadgeSeen(targetTab);
+        render();
+      } else {
+        await loadEmployeeData();
+      }
+    }
     else if (a === 'toggle-card-mask') { state.showCardUnmasked = !state.showCardUnmasked; render(); }
     else if (a === 'copy-text') { await navigator.clipboard.writeText(btn.dataset.value || ''); toast(`${btn.dataset.label || 'متن'} کپی شد.`); }
     else if (a === 'open-purchase-modal') showPurchaseModal(btn.dataset.providerId);
@@ -920,7 +969,12 @@ document.addEventListener('click', async (ev) => {
       await loadAdminTab('org_chart');
     }
     // Admin Navigation & Core CRUD
-    else if (a === 'admin-tab') { state.sidebarOpen = false; await loadAdminTab(btn.dataset.tab); }
+    else if (a === 'admin-tab') {
+      const targetTab = btn.dataset.tab;
+      if (state.sidebarOpen) toggleMobileSidebarDom(false);
+      if (targetTab === state.adminTab && btn.closest('.sidebar')) return;
+      await loadAdminTab(targetTab);
+    }
     else if (a === 'admin-emp-filter') { state.adminEmpStatus = btn.dataset.status; await loadAdminTab('employees'); }
     else if (a === 'open-add-emp-modal') {
       const pols = state.adminPolicies || [];
@@ -1210,11 +1264,7 @@ document.addEventListener('click', async (ev) => {
       state.sidebarOpen = false;
       render();
     } else if (a === 'toggle-sb-group') {
-      const g = btn.dataset.group;
-      const curEl = btn.closest('.sb-group');
-      const currentlyOpen = curEl ? curEl.classList.contains('open') : false;
-      state.openSandboxGroups[g] = !currentlyOpen;
-      render();
+      toggleSidebarGroupDom(btn, state.openSandboxGroups);
     } else if (a === 'sb-fill-alias') {
       state.sandbox.providerId = btn.dataset.prov;
       state.sandbox.aliasId = btn.dataset.alias;

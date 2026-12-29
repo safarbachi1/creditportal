@@ -14,7 +14,7 @@ import {
 import { renderAdminLogin, renderEmployeeLogin, renderLanding } from './views_public.js';
 import { applyA11yToDocument, formatSessionCountdown, renderFloatingWidgets, renderNotifBell } from './widgets.js';
 
-const MOD_VER = '44';
+const MOD_VER = '45';
 const lazy = { admin: null, employee: null, sandbox: null, modalsExt: null, reports: null };
 const lazyPending = {};
 const LAZY_IMPORTERS = {
@@ -127,8 +127,8 @@ const state = {
   sidebarOpen: false,
   showCardUnmasked: false,
 
-  empLogin: { mode: 'login', step: 1, identifier: '6219-8610-4428-9104', challengeId: '', maskedMobile: '', devOtp: '', totpEnabled: false, fallbackLeft: 0, fallbackMode: false },
-  adminLogin: { mode: 'login', role: 'superadmin', email: '', password: '', totp: '', resetToken: '' },
+  empLogin: { mode: 'login', step: 1, identifier: '6219-8610-4428-9104', challengeId: '', maskedMobile: '', devOtp: '', totpEnabled: false, fallbackLeft: 0, fallbackMode: false, otpExpireLeft: 0, otpResendsRemaining: 3, otpLockLeft: 0 },
+  adminLogin: { mode: 'login', step: 1, role: 'superadmin', email: '', password: '', totp: '', devTotp: '', challengeId: '', maskedEmail: '', mfaExpireLeft: 0, resetToken: '' },
 
   notifications: [],
   notifUnread: 0,
@@ -1003,8 +1003,88 @@ document.addEventListener('click', async (ev) => {
       toast('حدیث حذف شد.'); await loadAdminTab('calendar_admin'); await loadPublicData();
     }
     // Auth modes
-    else if (a === 'emp-auth-mode') { stopEmpFallbackTimer(); state.empLogin.mode = btn.dataset.mode; state.empLogin.step = 1; state.empLogin.fallbackMode = false; render(); }
-    else if (a === 'emp-otp-back') { stopEmpFallbackTimer(); state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.fallbackMode = false; render(); }
+    else if (a === 'emp-auth-mode') {
+      stopEmpFallbackTimer();
+      stopAuthCountdownTimer();
+      state.empLogin.mode = btn.dataset.mode;
+      state.empLogin.step = 1;
+      state.empLogin.fallbackMode = false;
+      state.empLogin.otpExpireLeft = 0;
+      render();
+      if ((state.empLogin.otpLockLeft || 0) > 0) startAuthCountdownTimer();
+    }
+    else if (a === 'emp-otp-back') {
+      stopEmpFallbackTimer();
+      stopAuthCountdownTimer();
+      state.empLogin.step = 1;
+      state.empLogin.devOtp = '';
+      state.empLogin.fallbackMode = false;
+      state.empLogin.otpExpireLeft = 0;
+      render();
+      if ((state.empLogin.otpLockLeft || 0) > 0) startAuthCountdownTimer();
+    }
+    else if (a === 'emp-resend-otp') {
+      if ((state.empLogin.otpExpireLeft || 0) > 0 || (state.empLogin.otpLockLeft || 0) > 0) return;
+      try {
+        const res = await apiRequest('POST', '/api/v1/auth/employee/request-otp', { identifier: state.empLogin.identifier });
+        state.empLogin = {
+          ...state.empLogin,
+          mode: 'login',
+          step: 2,
+          challengeId: res.challenge_id,
+          maskedMobile: res.masked_mobile || state.empLogin.maskedMobile,
+          devOtp: res.dev_otp_code || '',
+          totpEnabled: Boolean(res.totp_enabled),
+          fallbackLeft: Number(res.totp_fallback_after_seconds || 60),
+          fallbackMode: false,
+          otpExpireLeft: Number(res.expires_in_seconds || 120),
+          otpResendsRemaining: res.otp_resends_remaining ?? Math.max(0, (state.empLogin.otpResendsRemaining ?? 3) - 1),
+          otpLockLeft: 0,
+        };
+        toast('کد تایید جدید ارسال شد.', 'info');
+        render();
+        startAuthCountdownTimer();
+        if (state.empLogin.totpEnabled) startEmpFallbackTimer();
+      } catch (err) {
+        if (err.code === 'OTP_RESEND_LIMITED') {
+          state.empLogin.otpLockLeft = Number(err.payload?.retry_after_seconds || 300);
+          state.empLogin.otpResendsRemaining = 0;
+          state.empLogin.otpExpireLeft = 0;
+          render();
+          startAuthCountdownTimer();
+        }
+        toast(err.message || 'خطا در ارسال مجدد کد', 'error');
+      }
+    }
+    else if (a === 'emp-resend-forgot-otp') {
+      if ((state.empLogin.otpExpireLeft || 0) > 0 || (state.empLogin.otpLockLeft || 0) > 0) return;
+      try {
+        const res = await apiRequest('POST', '/api/v1/auth/employee/forgot-password/request', { mobile: state.empLogin.forgotMobile });
+        state.empLogin = {
+          ...state.empLogin,
+          mode: 'forgot',
+          step: 2,
+          challengeId: res.challenge_id || state.empLogin.challengeId,
+          maskedMobile: res.masked_mobile || state.empLogin.maskedMobile,
+          devOtp: res.dev_otp_code || '',
+          otpExpireLeft: Number(res.expires_in_seconds || 120),
+          otpResendsRemaining: res.otp_resends_remaining ?? Math.max(0, (state.empLogin.otpResendsRemaining ?? 3) - 1),
+          otpLockLeft: 0,
+        };
+        toast('کد بازیابی جدید ارسال شد.', 'info');
+        render();
+        startAuthCountdownTimer();
+      } catch (err) {
+        if (err.code === 'OTP_RESEND_LIMITED') {
+          state.empLogin.otpLockLeft = Number(err.payload?.retry_after_seconds || 300);
+          state.empLogin.otpResendsRemaining = 0;
+          state.empLogin.otpExpireLeft = 0;
+          render();
+          startAuthCountdownTimer();
+        }
+        toast(err.message || 'خطا در ارسال مجدد کد بازیابی', 'error');
+      }
+    }
     else if (a === 'emp-totp-fallback') {
       stopEmpFallbackTimer();
       state.empLogin.step = 3;
@@ -1019,10 +1099,27 @@ document.addEventListener('click', async (ev) => {
       await playLoginCelebration(res.user);
       await navigate('employee');
       showSwipeHint();
-    } else if (a === 'admin-auth-mode') { state.adminLogin.mode = btn.dataset.mode; render(); }
+    } else if (a === 'admin-auth-mode') {
+      stopAuthCountdownTimer();
+      state.adminLogin.mode = btn.dataset.mode;
+      state.adminLogin.step = 1;
+      state.adminLogin.challengeId = '';
+      state.adminLogin.devTotp = '';
+      state.adminLogin.mfaExpireLeft = 0;
+      render();
+    } else if (a === 'admin-login-back') {
+      stopAuthCountdownTimer();
+      state.adminLogin.step = 1;
+      state.adminLogin.challengeId = '';
+      state.adminLogin.devTotp = '';
+      state.adminLogin.totp = '';
+      state.adminLogin.mfaExpireLeft = 0;
+      render();
+    }
     else if (a === 'pick-admin-role') {
+      stopAuthCountdownTimer();
       const acc = (state.publicData?.dev_admin_accounts || []).find((x) => x.role === btn.dataset.role);
-      state.adminLogin = { ...state.adminLogin, mode: 'login', role: btn.dataset.role, email: acc?.email || '', password: acc?.dev_password || '', totp: acc?.dev_totp || '' };
+      state.adminLogin = { ...state.adminLogin, mode: 'login', step: 1, challengeId: '', maskedEmail: '', mfaExpireLeft: 0, role: btn.dataset.role, email: acc?.email || '', password: acc?.dev_password || '', totp: '', devTotp: '' };
       render();
     } else if (a === 'logout') {
       await apiRequest('POST', '/api/v1/auth/logout');
@@ -1465,9 +1562,13 @@ document.addEventListener('submit', async (ev) => {
         challengeId: res.challenge_id,
         maskedMobile: res.masked_mobile || mobile,
         devOtp: res.dev_otp_code || '',
+        otpExpireLeft: Number(res.expires_in_seconds || 120),
+        otpResendsRemaining: res.otp_resends_remaining ?? 3,
+        otpLockLeft: 0,
       };
       toast(res.message || 'کد بازیابی پیامک شد.');
       render();
+      startAuthCountdownTimer();
     } else if (f.id === 'empForgotConfirmForm') {
       const otpCode = document.getElementById('fpOtp').value.trim();
       const newPw = document.getElementById('fpNewPw').value;
@@ -1483,6 +1584,7 @@ document.addEventListener('submit', async (ev) => {
         new_password: newPw,
       });
       toast(res.message || 'رمز عبور جدید با موفقیت ثبت شد.');
+      stopAuthCountdownTimer();
       state.empLogin = {
         ...state.empLogin,
         mode: 'login',
@@ -1490,6 +1592,8 @@ document.addEventListener('submit', async (ev) => {
         challengeId: '',
         devOtp: '',
         forgotMobile: '',
+        otpExpireLeft: 0,
+        otpLockLeft: 0,
       };
       render();
     } else if (f.id === 'empRegisterForm') {
@@ -1516,9 +1620,13 @@ document.addEventListener('submit', async (ev) => {
         totpEnabled: Boolean(res.totp_enabled),
         fallbackLeft: Number(res.totp_fallback_after_seconds || 60),
         fallbackMode: false,
+        otpExpireLeft: Number(res.expires_in_seconds || 120),
+        otpResendsRemaining: res.otp_resends_remaining ?? 3,
+        otpLockLeft: 0,
       };
       toast('کد یکبار مصرف صادر شد.', 'info');
       render();
+      startAuthCountdownTimer();
       if (state.empLogin.totpEnabled) startEmpFallbackTimer();
     } else if (f.id === 'empOtpVerifyForm') {
       const res = await apiRequest('POST', '/api/v1/auth/employee/verify-otp', {
@@ -1527,6 +1635,7 @@ document.addEventListener('submit', async (ev) => {
       });
       if (res.require_totp) {
         stopEmpFallbackTimer();
+        stopAuthCountdownTimer();
         state.empLogin.step = 3;
         state.empLogin.fallbackMode = false;
         state.empLogin.devOtp = '';
@@ -1537,7 +1646,8 @@ document.addEventListener('submit', async (ev) => {
         return;
       }
       stopEmpFallbackTimer();
-      state.empLogin.step = 1; state.empLogin.devOtp = '';
+      stopAuthCountdownTimer();
+      state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.otpExpireLeft = 0; state.empLogin.otpLockLeft = 0;
       applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
@@ -1549,7 +1659,8 @@ document.addEventListener('submit', async (ev) => {
         fallback: Boolean(state.empLogin.fallbackMode),
       });
       stopEmpFallbackTimer();
-      state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.fallbackMode = false;
+      stopAuthCountdownTimer();
+      state.empLogin.step = 1; state.empLogin.devOtp = ''; state.empLogin.fallbackMode = false; state.empLogin.otpExpireLeft = 0; state.empLogin.otpLockLeft = 0;
       applySessionFromUser(res.user);
       await playLoginCelebration(res.user);
       await navigate('employee');
@@ -1562,6 +1673,54 @@ document.addEventListener('submit', async (ev) => {
       const res = await apiRequest('POST', '/api/v1/auth/admin/reset-password', { token: document.getElementById('arToken').value.trim(), new_password: document.getElementById('arPwd').value });
       state.adminLogin.mode = 'login'; state.adminLogin.resetToken = '';
       toast(res.message); render();
+    } else if (f.id === 'adminLoginStep1Form') {
+      const email = document.getElementById('adminEmail').value.trim();
+      const password = document.getElementById('adminPassword').value;
+      const res = await apiRequest('POST', '/api/v1/auth/admin/login/step1', { email, password });
+      if (res.require_totp) {
+        state.adminLogin = {
+          ...state.adminLogin,
+          step: 2,
+          email,
+          password,
+          challengeId: res.challenge_id,
+          maskedEmail: res.masked_email || email,
+          devTotp: res.dev_totp_code || '',
+          totp: '',
+          mfaExpireLeft: Number(res.expires_in_seconds || 120),
+        };
+        toast('رمز عبور تایید شد؛ کد Google Authenticator را وارد کنید.', 'info');
+        render();
+        startAuthCountdownTimer();
+        const inp = document.getElementById('adminTotp');
+        if (inp) inp.focus();
+        return;
+      }
+      stopAuthCountdownTimer();
+      applySessionFromUser(res.user);
+      const adm = await loadLazy('admin');
+      state.adminTab = adm.getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
+      await playLoginCelebration(res.user);
+      await navigate('admin');
+      showSwipeHint();
+    } else if (f.id === 'adminLoginStep2Form') {
+      const totpEl = document.getElementById('adminTotp');
+      const res = await apiRequest('POST', '/api/v1/auth/admin/login/step2', {
+        challenge_id: state.adminLogin.challengeId,
+        totp_code: totpEl ? totpEl.value.trim() : '',
+      });
+      stopAuthCountdownTimer();
+      state.adminLogin.step = 1;
+      state.adminLogin.challengeId = '';
+      state.adminLogin.devTotp = '';
+      state.adminLogin.totp = '';
+      state.adminLogin.mfaExpireLeft = 0;
+      applySessionFromUser(res.user);
+      const adm = await loadLazy('admin');
+      state.adminTab = adm.getAllowedAdminTabs(res.user)[0]?.id || 'dashboard';
+      await playLoginCelebration(res.user);
+      await navigate('admin');
+      showSwipeHint();
     } else if (f.id === 'adminLoginForm') {
       const totpEl = document.getElementById('adminTotp');
       const res = await apiRequest('POST', '/api/v1/auth/admin/login', {
@@ -1892,6 +2051,13 @@ document.addEventListener('submit', async (ev) => {
       await loadAdminTab('rbac_admin');
     }
   } catch (e) {
+    if (e.code === 'OTP_RESEND_LIMITED') {
+      state.empLogin.otpLockLeft = Number(e.payload?.retry_after_seconds || 300);
+      state.empLogin.otpResendsRemaining = 0;
+      state.empLogin.otpExpireLeft = 0;
+      render();
+      startAuthCountdownTimer();
+    }
     toast(e.message || 'خطا در ثبت اطلاعات', 'error');
   }
 });
@@ -1952,6 +2118,78 @@ document.addEventListener('change', (ev) => {
 });
 
 let empFallbackTimer = null;
+let authCountdownTimer = null;
+
+function _fmtMmSsFa(sec) {
+  const s = Math.max(0, Math.floor(Number(sec || 0)));
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return toFa(`${mm}:${ss}`);
+}
+
+function stopAuthCountdownTimer() {
+  if (authCountdownTimer) {
+    clearInterval(authCountdownTimer);
+    authCountdownTimer = null;
+  }
+}
+
+function startAuthCountdownTimer() {
+  stopAuthCountdownTimer();
+  authCountdownTimer = setInterval(() => {
+    let keepRunning = false;
+
+    if (state.portal === 'login-employee') {
+      if ((state.empLogin.otpLockLeft || 0) > 0) {
+        state.empLogin.otpLockLeft = Math.max(0, state.empLogin.otpLockLeft - 1);
+        keepRunning = true;
+        const lockEl = document.getElementById('empOtpLockTimer');
+        if (lockEl) lockEl.textContent = _fmtMmSsFa(state.empLogin.otpLockLeft);
+        if (state.empLogin.otpLockLeft <= 0) {
+          state.empLogin.otpResendsRemaining = 3;
+          render();
+          return;
+        }
+      }
+      if (state.empLogin.step === 2 && (state.empLogin.otpExpireLeft || 0) > 0) {
+        state.empLogin.otpExpireLeft = Math.max(0, state.empLogin.otpExpireLeft - 1);
+        keepRunning = true;
+        const isForgot = state.empLogin.mode === 'forgot';
+        const timerEl = document.getElementById(isForgot ? 'empForgotOtpTimer' : 'empOtpTimer');
+        const wrapEl = document.getElementById(isForgot ? 'empForgotOtpTimerWrap' : 'empOtpTimerWrap');
+        const resendBtn = document.getElementById(isForgot ? 'empForgotResendBtn' : 'empOtpResendBtn');
+        if (state.empLogin.otpExpireLeft > 0) {
+          if (timerEl) timerEl.textContent = `اعتبار کد: ${_fmtMmSsFa(state.empLogin.otpExpireLeft)}`;
+        } else {
+          if (timerEl) timerEl.textContent = 'کد منقضی شده است';
+          if (wrapEl) wrapEl.classList.add('is-expired');
+          if (resendBtn && (state.empLogin.otpResendsRemaining ?? 3) > 0 && (state.empLogin.otpLockLeft || 0) <= 0) {
+            resendBtn.disabled = false;
+          }
+        }
+      }
+    } else if (state.portal === 'login-admin' && state.adminLogin.step === 2) {
+      if ((state.adminLogin.mfaExpireLeft || 0) > 0) {
+        state.adminLogin.mfaExpireLeft = Math.max(0, state.adminLogin.mfaExpireLeft - 1);
+        keepRunning = true;
+        const timerEl = document.getElementById('adminMfaTimer');
+        const wrapEl = document.getElementById('adminMfaTimerWrap');
+        const submitBtn = document.getElementById('adminMfaSubmitBtn');
+        if (state.adminLogin.mfaExpireLeft > 0) {
+          if (timerEl) timerEl.textContent = `مهلت ورود کد: ${_fmtMmSsFa(state.adminLogin.mfaExpireLeft)}`;
+        } else {
+          if (timerEl) timerEl.textContent = 'مهلت منقضی شده — به مرحله قبل بازگردید';
+          if (wrapEl) wrapEl.classList.add('is-expired');
+          if (submitBtn) submitBtn.disabled = true;
+        }
+      }
+    }
+
+    if (!keepRunning) {
+      stopAuthCountdownTimer();
+    }
+  }, 1000);
+}
 
 function stopEmpFallbackTimer() {
   if (empFallbackTimer) {
@@ -1969,7 +2207,7 @@ function startEmpFallbackTimer() {
     }
     state.empLogin.fallbackLeft = Math.max(0, (state.empLogin.fallbackLeft || 0) - 1);
     const numEl = document.getElementById('empFallbackTimer');
-    if (numEl) numEl.textContent = String(state.empLogin.fallbackLeft);
+    if (numEl) numEl.textContent = toFa(state.empLogin.fallbackLeft);
     if (state.empLogin.fallbackLeft <= 0) {
       stopEmpFallbackTimer();
       render();

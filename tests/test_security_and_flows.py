@@ -1021,6 +1021,76 @@ class RasaSecurityAndFlowsTest(unittest.TestCase):
         self.assertTrue(pw_row["password_hash"])
         self.assertNotIn("NewPass@1405", pw_row["password_hash"])
 
+    def test_otp_resend_limit_and_two_step_admin_mfa(self) -> None:
+        from backend.security import decrypt_field, generate_totp
+
+        # 1. Employee OTP: 120s TTL + max 3 sends per 5-min window, 4th returns 429 with retry_after_seconds
+        emp = TestClient("127.0.0.1", self.port)
+        rem_seen = []
+        for _ in range(3):
+            st, data, _ = emp.request("POST", "/api/v1/auth/employee/request-otp", {
+                "identifier": "6219-8610-4428-9104",
+            })
+            self.assertEqual(st, 200, data)
+            self.assertEqual(data.get("expires_in_seconds"), 120)
+            rem_seen.append(data.get("otp_resends_remaining"))
+        self.assertEqual(rem_seen, [2, 1, 0])
+
+        st4, d4, _ = emp.request("POST", "/api/v1/auth/employee/request-otp", {
+            "identifier": "6219-8610-4428-9104",
+        })
+        self.assertEqual(st4, 429, d4)
+        self.assertEqual(d4.get("error"), "OTP_RESEND_LIMITED")
+        self.assertGreater(int(d4.get("retry_after_seconds") or 0), 0)
+        self.assertEqual(d4.get("otp_resends_remaining"), 0)
+
+        # 2. Admin two-step login: step1 returns challenge (NO session), step2 validates TOTP and issues session
+        adm = TestClient("127.0.0.1", self.port)
+        st_s1, d_s1, _ = adm.request("POST", "/api/v1/auth/admin/login/step1", {
+            "email": "m.rad@rasa.ir",
+            "password": "RasaAdmin!2026#",
+        })
+        self.assertEqual(st_s1, 200, d_s1)
+        self.assertTrue(d_s1.get("require_totp"))
+        self.assertEqual(d_s1.get("expires_in_seconds"), 120)
+        ch_id = d_s1["challenge_id"]
+        self.assertTrue(d_s1.get("masked_email"))
+
+        # Must NOT be authenticated yet after step 1
+        st_me_pre, _, _ = adm.request("GET", "/api/v1/auth/me")
+        self.assertEqual(st_me_pre, 401)
+
+        # Wrong TOTP fails
+        st_bad, _, _ = adm.request("POST", "/api/v1/auth/admin/login/step2", {
+            "challenge_id": ch_id,
+            "totp_code": "000000",
+        })
+        self.assertEqual(st_bad, 401)
+
+        # Valid TOTP succeeds & issues session cookie
+        conn = self.app.open_db()
+        row = conn.execute("SELECT id, totp_secret_enc FROM admin_users WHERE email = 'm.rad@rasa.ir'").fetchone()
+        conn.execute("UPDATE admin_users SET totp_last_step = 0 WHERE id = ?", (row["id"],))
+        conn.commit()
+        conn.close()
+        secret = decrypt_field(self.app.settings.master_key, row["totp_secret_enc"], "totp")
+        code = generate_totp(secret)
+
+        st_s2, d_s2, _ = adm.request("POST", "/api/v1/auth/admin/login/step2", {
+            "challenge_id": ch_id,
+            "totp_code": code,
+        })
+        self.assertEqual(st_s2, 200, d_s2)
+        self.assertEqual(d_s2["user"]["role"], "superadmin")
+        self.assertEqual(adm.request("GET", "/api/v1/auth/me")[0], 200)
+
+        # Replay of consumed challenge MUST fail
+        st_rep, _, _ = adm.request("POST", "/api/v1/auth/admin/login/step2", {
+            "challenge_id": ch_id,
+            "totp_code": code,
+        })
+        self.assertEqual(st_rep, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

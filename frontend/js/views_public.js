@@ -813,6 +813,25 @@ export function renderEmployeeLogin(state) {
                 </div>
                 <input id="fpOtp" class="input id-ltr" style="text-align:center;font-size:18px;letter-spacing:0.3em;" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(state.empLogin.devOtp || '')}" placeholder="••••••" required />
               </div>
+              <div class="otp-timer-row">
+                <span id="empForgotOtpTimerWrap" class="otp-timer-pill ${(state.empLogin.otpExpireLeft || 0) <= 0 ? 'is-expired' : ''}">
+                  ${icon('clock', 'icon-xs')}
+                  <span id="empForgotOtpTimer">${(state.empLogin.otpExpireLeft || 0) > 0 ? `اعتبار کد: ${toFa(`${String(Math.floor((state.empLogin.otpExpireLeft || 0) / 60)).padStart(2, '0')}:${String((state.empLogin.otpExpireLeft || 0) % 60).padStart(2, '0')}`)}` : 'کد منقضی شده است'}</span>
+                </span>
+                ${(state.empLogin.otpLockLeft || 0) > 0 ? `
+                  <span class="text-xs fw-700" style="color:var(--danger,#dc2626);">محدودیت ارسال مجدد</span>
+                ` : `
+                  <button type="button" id="empForgotResendBtn" class="btn btn-sm btn-outline otp-resend-btn" data-action="emp-resend-forgot-otp" ${(state.empLogin.otpExpireLeft || 0) > 0 || (state.empLogin.otpResendsRemaining ?? 3) <= 0 ? 'disabled' : ''}>
+                    درخواست مجدد کد (${toFa(state.empLogin.otpResendsRemaining ?? 3)} بار باقی‌مانده)
+                  </button>
+                `}
+              </div>
+              ${(state.empLogin.otpLockLeft || 0) > 0 ? `
+                <div class="otp-lock-banner" id="empOtpLockBanner">
+                  ${icon('alert', 'icon-sm')}
+                  <span>سقف ۳ بار ارسال مجدد تکمیل شده است. لطفاً <strong id="empOtpLockTimer" class="tnum">${toFa(`${String(Math.floor((state.empLogin.otpLockLeft || 0) / 60)).padStart(2, '0')}:${String((state.empLogin.otpLockLeft || 0) % 60).padStart(2, '0')}`)}</strong> دیگر مجدداً تلاش کنید.</span>
+                </div>
+              ` : ''}
               ${state.empLogin.devOtp ? `<div class="text-xs text-muted id-ltr" style="text-align:center;">کد تست: ${escapeHtml(toFa(state.empLogin.devOtp))}</div>` : ''}
               <div class="field">
                 <label class="label" for="fpNewPw">رمز عبور جدید (حداقل ۸ کاراکتر، حروف و عدد)</label>
@@ -830,7 +849,13 @@ export function renderEmployeeLogin(state) {
                 <label class="label" for="fpMobile">شماره همراه ثبت‌شده</label>
                 <input id="fpMobile" class="input id-ltr" type="tel" inputmode="numeric" maxlength="11" placeholder="09123456789" value="${escapeHtml(state.empLogin.forgotMobile || '')}" required />
               </div>
-              <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">ارسال کد تایید پیامکی ${icon('arrowLeft', 'icon-sm')}</button>
+              ${(state.empLogin.otpLockLeft || 0) > 0 ? `
+                <div class="otp-lock-banner" id="empOtpLockBanner">
+                  ${icon('alert', 'icon-sm')}
+                  <span>ارسال پیامک موقتاً محدود شده است. باقی‌مانده: <strong id="empOtpLockTimer" class="tnum">${toFa(`${String(Math.floor((state.empLogin.otpLockLeft || 0) / 60)).padStart(2, '0')}:${String((state.empLogin.otpLockLeft || 0) % 60).padStart(2, '0')}`)}</strong></span>
+                </div>
+              ` : ''}
+              <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;" ${(state.empLogin.otpLockLeft || 0) > 0 ? 'disabled' : ''}>ارسال کد تایید پیامکی ${icon('arrowLeft', 'icon-sm')}</button>
             </form>
           `) : mode === 'register' ? `
             <form id="empRegisterForm" class="stack-sm">
@@ -858,7 +883,13 @@ export function renderEmployeeLogin(state) {
                 <label class="label" for="empIdentifier">شناسه سازمان / کد ملی / شماره همراه</label>
                 <input id="empIdentifier" class="input mono" type="text" value="${escapeHtml(state.empLogin.identifier)}" placeholder="6219-8610-4428-9104" required />
               </div>
-              <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">دریافت کد ورود ${icon('arrowLeft', 'icon-sm')}</button>
+              ${(state.empLogin.otpLockLeft || 0) > 0 ? `
+                <div class="otp-lock-banner" id="empOtpLockBanner">
+                  ${icon('alert', 'icon-sm')}
+                  <span>ارسال کد پیامکی موقتاً محدود شده است. باقی‌مانده: <strong id="empOtpLockTimer" class="tnum">${toFa(`${String(Math.floor((state.empLogin.otpLockLeft || 0) / 60)).padStart(2, '0')}:${String((state.empLogin.otpLockLeft || 0) % 60).padStart(2, '0')}`)}</strong></span>
+                </div>
+              ` : ''}
+              <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;" ${(state.empLogin.otpLockLeft || 0) > 0 ? 'disabled' : ''}>دریافت کد ورود ${icon('arrowLeft', 'icon-sm')}</button>
               <button type="button" class="btn btn-outline btn-full" data-action="emp-sso-login" data-emp-id="EMP-1001">ورود یکپارچه سازمانی</button>
               <button type="button" class="btn btn-sm" style="background:transparent;color:var(--primary);margin:2px auto 0;font-weight:600;" data-action="emp-auth-mode" data-mode="forgot">فراموشی رمز عبور با شماره موبایل؟</button>
             </form>
@@ -881,17 +912,36 @@ export function renderEmployeeLogin(state) {
             <form id="empOtpVerifyForm" class="stack-sm">
               <div class="field">
                 <div class="row-between">
-                  <label class="label" for="empOtpCode">کد تایید (${escapeHtml(state.empLogin.maskedMobile)})</label>
+                  <label class="label" for="empOtpCode">کد تایید (${escapeHtml(toFa(state.empLogin.maskedMobile || ''))})</label>
                   <button type="button" class="btn btn-sm btn-outline" data-action="emp-otp-back">تغییر</button>
                 </div>
-                <input id="empOtpCode" class="input mono" style="text-align:center;font-size:18px;letter-spacing:0.35em;" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(state.empLogin.devOtp || '')}" required />
+                <input id="empOtpCode" class="input id-ltr" style="text-align:center;font-size:18px;letter-spacing:0.35em;" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(state.empLogin.devOtp || '')}" placeholder="••••••" required />
               </div>
-              ${state.empLogin.devOtp ? `<div class="text-xs text-muted mono" style="text-align:center;">${escapeHtml(state.empLogin.devOtp)}</div>` : ''}
-              <button type="submit" class="btn btn-success btn-full btn-lg">تایید کد پیامکی</button>
+              <div class="otp-timer-row">
+                <span id="empOtpTimerWrap" class="otp-timer-pill ${(state.empLogin.otpExpireLeft || 0) <= 0 ? 'is-expired' : ''}">
+                  ${icon('clock', 'icon-xs')}
+                  <span id="empOtpTimer">${(state.empLogin.otpExpireLeft || 0) > 0 ? `اعتبار کد: ${toFa(`${String(Math.floor((state.empLogin.otpExpireLeft || 0) / 60)).padStart(2, '0')}:${String((state.empLogin.otpExpireLeft || 0) % 60).padStart(2, '0')}`)}` : 'کد منقضی شده است'}</span>
+                </span>
+                ${(state.empLogin.otpLockLeft || 0) > 0 ? `
+                  <span class="text-xs fw-700" style="color:var(--danger,#dc2626);">محدودیت ارسال مجدد</span>
+                ` : `
+                  <button type="button" id="empOtpResendBtn" class="btn btn-sm btn-outline otp-resend-btn" data-action="emp-resend-otp" ${(state.empLogin.otpExpireLeft || 0) > 0 || (state.empLogin.otpResendsRemaining ?? 3) <= 0 ? 'disabled' : ''}>
+                    درخواست مجدد کد (${toFa(state.empLogin.otpResendsRemaining ?? 3)} بار باقی‌مانده)
+                  </button>
+                `}
+              </div>
+              ${(state.empLogin.otpLockLeft || 0) > 0 ? `
+                <div class="otp-lock-banner" id="empOtpLockBanner">
+                  ${icon('alert', 'icon-sm')}
+                  <span>سقف ۳ بار ارسال مجدد تکمیل شده است. لطفاً <strong id="empOtpLockTimer" class="tnum">${toFa(`${String(Math.floor((state.empLogin.otpLockLeft || 0) / 60)).padStart(2, '0')}:${String((state.empLogin.otpLockLeft || 0) % 60).padStart(2, '0')}`)}</strong> دیگر مجدداً تلاش کنید.</span>
+                </div>
+              ` : ''}
+              ${state.empLogin.devOtp ? `<div class="text-xs text-muted id-ltr" style="text-align:center;">کد تست: ${escapeHtml(toFa(state.empLogin.devOtp))}</div>` : ''}
+              <button type="submit" id="empOtpVerifyBtn" class="btn btn-success btn-full btn-lg">تایید کد پیامکی</button>
               ${state.empLogin.totpEnabled ? `
                 <div id="empFallbackBox" class="mfa-fallback-box">
                   ${state.empLogin.fallbackLeft > 0 ? `
-                    <div class="text-xs text-muted tnum">در صورت عدم دریافت پیامک، ورود با Google Authenticator تا <strong id="empFallbackTimer">${state.empLogin.fallbackLeft}</strong> ثانیه دیگر فعال می‌شود.</div>
+                    <div class="text-xs text-muted tnum">در صورت عدم دریافت پیامک، ورود با Google Authenticator تا <strong id="empFallbackTimer">${toFa(state.empLogin.fallbackLeft)}</strong> ثانیه دیگر فعال می‌شود.</div>
                   ` : `
                     <button type="button" class="btn btn-sm btn-soft-primary btn-full" data-action="emp-totp-fallback">
                       ${icon('shield', 'icon-sm')} پیامک دریافت نشد؟ ورود با Google Authenticator
@@ -974,20 +1024,36 @@ export function renderAdminLogin(state) {
               <div class="field"><label class="label">رمز عبور جدید</label><input id="arPwd" class="input ltr" type="password" minlength="10" required /></div>
               <button type="submit" class="btn btn-success btn-full btn-lg">تغییر رمز عبور</button>
             </form>
+          ` : (state.adminLogin.step === 2 ? `
+            <form id="adminLoginStep2Form" class="stack-sm">
+              <div class="mfa-step1-ok">
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  ${icon('check', 'icon-sm')}
+                  <span>مرحله ۱ تایید شد · <span class="id-ltr">${escapeHtml(state.adminLogin.maskedEmail || picked.email || '')}</span></span>
+                </span>
+                <button type="button" class="btn btn-sm btn-outline otp-resend-btn" data-action="admin-login-back">بازگشت</button>
+              </div>
+              <div class="field">
+                <label class="label" for="adminTotp">کد ۶ رقمی Google Authenticator</label>
+                <input id="adminTotp" class="input id-ltr" style="text-align:center;font-size:19px;letter-spacing:0.35em;" maxlength="6" inputmode="numeric" type="text" value="${escapeHtml(state.adminLogin.devTotp || state.adminLogin.totp || '')}" placeholder="••••••" required autofocus />
+              </div>
+              <div class="otp-timer-row">
+                <span id="adminMfaTimerWrap" class="otp-timer-pill ${(state.adminLogin.mfaExpireLeft || 0) <= 0 ? 'is-expired' : ''}">
+                  ${icon('clock', 'icon-xs')}
+                  <span id="adminMfaTimer">${(state.adminLogin.mfaExpireLeft || 0) > 0 ? `مهلت ورود کد: ${toFa(`${String(Math.floor((state.adminLogin.mfaExpireLeft || 0) / 60)).padStart(2, '0')}:${String((state.adminLogin.mfaExpireLeft || 0) % 60).padStart(2, '0')}`)}` : 'مهلت منقضی شده — به مرحله قبل بازگردید'}</span>
+                </span>
+                <span class="text-xs text-muted">تایید دوعاملی</span>
+              </div>
+              ${state.adminLogin.devTotp ? `<div class="text-xs text-muted id-ltr" style="text-align:center;">کد تست: ${escapeHtml(toFa(state.adminLogin.devTotp))}</div>` : ''}
+              <button type="submit" id="adminMfaSubmitBtn" class="btn btn-success btn-full btn-lg" style="margin-top:4px;" ${(state.adminLogin.mfaExpireLeft || 0) <= 0 ? 'disabled' : ''}>ورود به پنل مدیریت</button>
+            </form>
           ` : `
-            <form id="adminLoginForm" class="stack-sm">
+            <form id="adminLoginStep1Form" class="stack-sm">
               <div class="field"><label class="label" for="adminEmail">ایمیل سازمانی</label><input id="adminEmail" class="input mono" type="email" value="${escapeHtml(state.adminLogin.email || picked.email || '')}" required /></div>
               <div class="field"><label class="label" for="adminPassword">رمز عبور</label><input id="adminPassword" class="input ltr" type="password" value="${escapeHtml(state.adminLogin.password || picked.dev_password || '')}" required /></div>
-              ${picked.totp_enabled === false ? `
-                <div class="text-xs text-muted" style="text-align:center;">Google Authenticator برای این حساب غیرفعال است.</div>
-                <input id="adminTotp" type="hidden" value="" />
-              ` : `
-                <div class="field"><label class="label" for="adminTotp">کد ۶ رقمی Google Authenticator</label><input id="adminTotp" class="input mono" style="text-align:center;font-size:17px;letter-spacing:0.3em;" maxlength="6" inputmode="numeric" type="text" value="${escapeHtml(state.adminLogin.totp || picked.dev_totp || '')}" required /></div>
-                ${picked.dev_totp ? `<div class="text-xs text-muted mono" style="text-align:center;">${escapeHtml(picked.dev_totp)}</div>` : ''}
-              `}
-              <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">ورود به پنل مدیریت</button>
+              <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:4px;">ادامه و تایید دوعاملی ${icon('arrowLeft', 'icon-sm')}</button>
             </form>
-          `}
+          `)}
 
           <div style="margin-top:16px;">${renderDailyCard(state.todayData, true)}</div>
         </div>

@@ -27,11 +27,12 @@ from .security import (
 
 
 class AuthError(Exception):
-    def __init__(self, message: str, status_code: int = 401, code: str = "UNAUTHORIZED"):
+    def __init__(self, message: str, status_code: int = 401, code: str = "UNAUTHORIZED", extra: dict[str, Any] | None = None):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.code = code
+        self.extra = extra or {}
 
 
 @dataclass(frozen=True)
@@ -265,6 +266,38 @@ def require_any_permission(principal: Principal | None, *permissions: str) -> Pr
     return principal
 
 
+OTP_MAX_RESENDS = 3
+OTP_RESEND_WINDOW_SECONDS = 300  # 5 minutes
+
+
+def _check_otp_resend_quota(conn: sqlite3.Connection, employee_id: str, purpose: str) -> int:
+    cutoff = (_utc_now() - timedelta(seconds=OTP_RESEND_WINDOW_SECONDS)).isoformat()
+    rows = conn.execute(
+        """
+        SELECT created_at FROM otp_challenges
+        WHERE employee_id = ? AND purpose = ? AND created_at >= ?
+        ORDER BY created_at ASC
+        """,
+        (employee_id, purpose, cutoff),
+    ).fetchall()
+    used = len(rows)
+    if used >= OTP_MAX_RESENDS:
+        try:
+            oldest = datetime.fromisoformat(rows[0]["created_at"])
+            retry_after = max(1, int((oldest + timedelta(seconds=OTP_RESEND_WINDOW_SECONDS) - _utc_now()).total_seconds()))
+        except ValueError:
+            retry_after = OTP_RESEND_WINDOW_SECONDS
+        mins = retry_after // 60
+        secs = retry_after % 60
+        raise AuthError(
+            f"سقف {OTP_MAX_RESENDS} بار ارسال کد پیامکی به پایان رسید. لطفاً تا {mins} دقیقه و {secs} ثانیه دیگر صبر کنید.",
+            429,
+            "OTP_RESEND_LIMITED",
+            extra={"retry_after_seconds": retry_after, "otp_resends_used": used, "otp_resends_remaining": 0},
+        )
+    return used
+
+
 def request_employee_otp(
     conn: sqlite3.Connection,
     settings: Settings,
@@ -306,6 +339,8 @@ def request_employee_otp(
     if _is_locked(emp["locked_until"]):
         raise AuthError("حساب به دلیل تلاش‌های ناموفق موقتاً قفل شده است.", 429, "ACCOUNT_LOCKED")
 
+    used_before = _check_otp_resend_quota(conn, emp["id"], "login")
+
     # Invalidate any unconsumed login OTP for this employee
     conn.execute(
         "UPDATE otp_challenges SET consumed = 1 WHERE employee_id = ? AND consumed = 0 AND purpose = 'login'",
@@ -334,6 +369,9 @@ def request_employee_otp(
         "challenge_id": challenge_id,
         "masked_mobile": emp["mobile_masked"],
         "expires_in_seconds": settings.otp_ttl_seconds,
+        "otp_resends_used": used_before + 1,
+        "otp_resends_remaining": max(0, OTP_MAX_RESENDS - (used_before + 1)),
+        "lockout_seconds": OTP_RESEND_WINDOW_SECONDS,
         "totp_enabled": bool(emp["totp_enabled"]) if "totp_enabled" in emp.keys() else False,
         "totp_fallback_after_seconds": 60,
     }
@@ -487,6 +525,9 @@ def request_employee_password_reset(
             "expires_in_seconds": settings.otp_ttl_seconds,
         }
 
+    # Enforce persistent 3-send / 5-minute window limit
+    used_before = _check_otp_resend_quota(conn, emp["id"], "reset")
+
     # Invalidate prior unconsumed reset challenges for this employee
     conn.execute(
         "UPDATE otp_challenges SET consumed = 1 WHERE employee_id = ? AND consumed = 0 AND purpose = 'reset'",
@@ -514,6 +555,9 @@ def request_employee_password_reset(
         "challenge_id": challenge_id,
         "masked_mobile": emp["mobile_masked"],
         "expires_in_seconds": settings.otp_ttl_seconds,
+        "otp_resends_used": used_before + 1,
+        "otp_resends_remaining": max(0, OTP_MAX_RESENDS - (used_before + 1)),
+        "lockout_seconds": OTP_RESEND_WINDOW_SECONDS,
     }
     if settings.env in {"development", "test"}:
         payload["dev_otp_code"] = otp_code
@@ -673,6 +717,175 @@ def verify_employee_totp(
         conn, settings, emp, challenge_id, ip_address, user_agent, request_id,
         action="employee_login_totp_fallback" if is_fallback else "employee_login_mfa_success",
     )
+
+
+def _finalize_admin_login(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    user: sqlite3.Row,
+    matched_step: int,
+    ip_address: str,
+    user_agent: str,
+    request_id: str,
+) -> tuple[dict[str, Any], str, str]:
+    now_iso = _utc_now().isoformat()
+    conn.execute(
+        "UPDATE admin_users SET failed_attempts = 0, locked_until = NULL, last_login_at = ?, totp_last_step = MAX(COALESCE(totp_last_step, 0), ?) WHERE id = ?",
+        (now_iso, matched_step, user["id"]),
+    )
+    session_id, raw_token, csrf_token = create_session(
+        conn, settings,
+        principal_type="admin",
+        principal_id=user["id"],
+        role=user["role"],
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    write_audit(
+        conn, actor_id=user["id"], actor_name=user["full_name"], actor_role=user["role"],
+        action="admin_login_success", target_type="session", target_id=session_id,
+        outcome="success", level="info", ip_address=ip_address, request_id=request_id,
+    )
+    perms = sorted(load_role_permissions(conn, user["role"]))
+    timing = get_session_timing(conn, settings, session_id, user["role"])
+    user_info = {
+        "id": user["id"],
+        "email": user["email"],
+        "full_name": user["full_name"],
+        "role": user["role"],
+        "department": user["department"],
+        "permissions": perms,
+        "principal_type": "admin",
+        "csrf_token": csrf_token,
+        **timing,
+    }
+    return user_info, raw_token, csrf_token
+
+
+def login_admin_step1(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    email: str,
+    password: str,
+    ip_address: str,
+    user_agent: str,
+    request_id: str,
+) -> tuple[dict[str, Any], str | None, str | None]:
+    cleaned_email = email.strip().lower()
+    user = conn.execute("SELECT * FROM admin_users WHERE email = ?", (cleaned_email,)).fetchone()
+    if not user or user["is_active"] != 1:
+        write_audit(
+            conn, actor_id="ANONYMOUS", actor_name="ناشناس", actor_role="anonymous",
+            action="admin_login_unknown_user", target_type="admin_user", target_id=cleaned_email[:60],
+            outcome="failed", level="security", ip_address=ip_address, request_id=request_id,
+        )
+        raise AuthError("ایمیل سازمانی یا رمز عبور نادرست است.", 401, "INVALID_CREDENTIALS")
+
+    if _is_locked(user["locked_until"]):
+        raise AuthError("حساب کاربری به دلیل تلاش‌های ناموفق موقتاً قفل شده است.", 429, "ACCOUNT_LOCKED")
+
+    if not verify_password(password, user["password_hash"]):
+        failures = user["failed_attempts"] + 1
+        locked_until = (_utc_now() + timedelta(seconds=settings.lockout_seconds)).isoformat() if failures >= settings.login_max_failures else None
+        conn.execute(
+            "UPDATE admin_users SET failed_attempts = ?, locked_until = ? WHERE id = ?",
+            (failures, locked_until, user["id"]),
+        )
+        write_audit(
+            conn, actor_id=user["id"], actor_name=user["full_name"], actor_role=user["role"],
+            action="admin_login_failed", target_type="admin_user", target_id=user["id"],
+            outcome="failed", level="security", ip_address=ip_address, request_id=request_id,
+            metadata={"reason": "bad_password", "locked": locked_until is not None},
+        )
+        raise AuthError("رمز عبور نادرست است.", 401, "INVALID_CREDENTIALS")
+
+    totp_enabled = bool(user["totp_enabled"]) if "totp_enabled" in user.keys() else True
+    if not totp_enabled:
+        return _finalize_admin_login(conn, settings, user, 0, ip_address, user_agent, request_id)
+
+    # Invalidate prior pending MFA challenges for this admin
+    conn.execute("UPDATE admin_mfa_challenges SET consumed = 1 WHERE admin_id = ? AND consumed = 0", (user["id"],))
+    challenge_id = f"AMFA-{uuid.uuid4().hex[:16]}"
+    expires_at = (_utc_now() + timedelta(seconds=settings.otp_ttl_seconds)).isoformat()
+    conn.execute(
+        """
+        INSERT INTO admin_mfa_challenges (id, admin_id, attempts, consumed, expires_at, created_at)
+        VALUES (?, ?, 0, 0, ?, ?)
+        """,
+        (challenge_id, user["id"], expires_at, _utc_now().isoformat()),
+    )
+    local, _, domain = cleaned_email.partition("@")
+    masked_email = f"{local[:2]}***@{domain}" if domain else cleaned_email
+    payload: dict[str, Any] = {
+        "require_totp": True,
+        "challenge_id": challenge_id,
+        "masked_email": masked_email,
+        "role": user["role"],
+        "expires_in_seconds": settings.otp_ttl_seconds,
+    }
+    if settings.env in {"development", "test"}:
+        from .security import generate_totp
+        totp_secret = decrypt_totp_secret(
+            settings.master_key,
+            user["totp_secret_enc"] if "totp_secret_enc" in user.keys() else "",
+            user["totp_secret"],
+        )
+        payload["dev_totp_code"] = generate_totp(totp_secret)
+    return payload, None, None
+
+
+def login_admin_step2(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    challenge_id: str,
+    totp_code: str,
+    ip_address: str,
+    user_agent: str,
+    request_id: str,
+) -> tuple[dict[str, Any], str, str]:
+    row = conn.execute("SELECT * FROM admin_mfa_challenges WHERE id = ?", (challenge_id,)).fetchone()
+    if not row or row["consumed"]:
+        raise AuthError("درخواست تایید دوعاملی معتبر نیست یا منقضی شده است.", 401, "INVALID_CHALLENGE")
+    try:
+        exp = datetime.fromisoformat(row["expires_at"])
+    except ValueError:
+        raise AuthError("درخواست تایید دوعاملی نامعتبر است.", 401, "INVALID_CHALLENGE")
+    if exp <= _utc_now():
+        conn.execute("UPDATE admin_mfa_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
+        raise AuthError("مهلت ۲ دقیقه‌ای تایید دوعاملی به پایان رسید. مجدداً وارد شوید.", 401, "CHALLENGE_EXPIRED")
+    if row["attempts"] >= 5:
+        conn.execute("UPDATE admin_mfa_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
+        raise AuthError("تعداد تلاش مجاز به پایان رسید. مجدداً وارد شوید.", 429, "MFA_MAX_ATTEMPTS")
+
+    user = conn.execute("SELECT * FROM admin_users WHERE id = ?", (row["admin_id"],)).fetchone()
+    if not user or user["is_active"] != 1:
+        raise AuthError("حساب کاربری مجاز به ورود نیست.", 403, "ACCOUNT_INELIGIBLE")
+    if _is_locked(user["locked_until"]):
+        raise AuthError("حساب کاربری موقتاً قفل شده است.", 429, "ACCOUNT_LOCKED")
+
+    totp_secret = decrypt_totp_secret(
+        settings.master_key,
+        user["totp_secret_enc"] if "totp_secret_enc" in user.keys() else "",
+        user["totp_secret"],
+    )
+    last_step = int(user["totp_last_step"]) if "totp_last_step" in user.keys() and user["totp_last_step"] else 0
+    enforce_step = 0 if settings.env == "test" else last_step
+    totp_ok, matched_step = verify_totp_step(totp_secret, normalize_digits(totp_code), last_step=enforce_step)
+    if not totp_ok:
+        conn.execute("UPDATE admin_mfa_challenges SET attempts = attempts + 1 WHERE id = ?", (challenge_id,))
+        failures = user["failed_attempts"] + 1
+        locked_until = (_utc_now() + timedelta(seconds=settings.lockout_seconds)).isoformat() if failures >= settings.login_max_failures else None
+        conn.execute("UPDATE admin_users SET failed_attempts = ?, locked_until = ? WHERE id = ?", (failures, locked_until, user["id"]))
+        write_audit(
+            conn, actor_id=user["id"], actor_name=user["full_name"], actor_role=user["role"],
+            action="admin_login_failed", target_type="admin_user", target_id=user["id"],
+            outcome="failed", level="security", ip_address=ip_address, request_id=request_id,
+            metadata={"reason": "bad_totp", "locked": locked_until is not None},
+        )
+        raise AuthError("کد احراز هویت دوعاملی (TOTP) نامعتبر است.", 401, "INVALID_MFA")
+
+    conn.execute("UPDATE admin_mfa_challenges SET consumed = 1 WHERE id = ?", (challenge_id,))
+    return _finalize_admin_login(conn, settings, user, matched_step, ip_address, user_agent, request_id)
 
 
 def login_admin(

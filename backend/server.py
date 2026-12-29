@@ -33,6 +33,8 @@ from .auth import (
     get_role_session_timeout_seconds,
     get_session_timing,
     login_admin,
+    login_admin_step1,
+    login_admin_step2,
     request_employee_otp,
     request_employee_password_reset,
     require_any_permission,
@@ -616,6 +618,7 @@ def make_handler(app: RasaApplication):
                     "error": exc.code,
                     "message": exc.message,
                     "request_id": self._req_id(),
+                    **(exc.extra or {}),
                 })
             except LedgerError as exc:
                 self._send_json(exc.status_code, {
@@ -849,6 +852,41 @@ def make_handler(app: RasaApplication):
                         **timing,
                     }
                 }, set_cookies=[
+                    self._build_cookie(app.settings.cookie_name, raw_token, ttl_cookie, True),
+                    self._build_cookie(app.settings.csrf_cookie_name, csrf, ttl_cookie, False),
+                ])
+                return
+
+            if method == "POST" and path == "/api/v1/auth/admin/login/step1":
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"email", "password"}))
+                email = require_str(body, "email", 5, 120)
+                if not EMAIL_RE.match(email):
+                    raise ValueError("فرمت ایمیل سازمانی نامعتبر است.")
+                if not self._check_bucket(f"adm_s1:{email.lower()}", 20 if app.settings.env == "test" else 8, 300):
+                    return
+                pwd = require_str(body, "password", 4, 128)
+                result, raw_token, csrf = login_admin_step1(conn, app.settings, email, pwd, ip, ua, rid)
+                if raw_token is None:
+                    self._send_json(200, result)
+                    return
+                ttl_cookie = int(result.get("session_remaining_seconds") or app.settings.session_ttl_seconds)
+                self._send_json(200, {"user": result}, set_cookies=[
+                    self._build_cookie(app.settings.cookie_name, raw_token, ttl_cookie, True),
+                    self._build_cookie(app.settings.csrf_cookie_name, csrf or "", ttl_cookie, False),
+                ])
+                return
+
+            if method == "POST" and path == "/api/v1/auth/admin/login/step2":
+                body, _ = self._read_json()
+                reject_unknown_keys(body, frozenset({"challenge_id", "totp_code"}))
+                ch_id = require_str(body, "challenge_id", 4, 48)
+                totp = require_str(body, "totp_code", 6, 8)
+                if not self._check_bucket(f"adm_s2:{ch_id}", 8, 300):
+                    return
+                user_info, raw_token, csrf = login_admin_step2(conn, app.settings, ch_id, totp, ip, ua, rid)
+                ttl_cookie = int(user_info.get("session_remaining_seconds") or app.settings.session_ttl_seconds)
+                self._send_json(200, {"user": user_info}, set_cookies=[
                     self._build_cookie(app.settings.cookie_name, raw_token, ttl_cookie, True),
                     self._build_cookie(app.settings.csrf_cookie_name, csrf, ttl_cookie, False),
                 ])

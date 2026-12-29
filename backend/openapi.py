@@ -34,6 +34,8 @@ def build_openapi_spec() -> dict[str, Any]:
             "/auth/employee/forgot-password/confirm": {"post": {"tags": ["Auth"], "summary": "Verify mobile SMS OTP and set new employee password (revokes prior sessions)"}},
             "/auth/employee/token-login": {"post": {"tags": ["Mobile Auth"], "summary": "Verify OTP and return mobile Bearer token"}},
             "/auth/admin/login": {"post": {"tags": ["Auth"], "summary": "Admin password + encrypted Google Authenticator TOTP MFA login"}},
+            "/auth/admin/login/step1": {"post": {"tags": ["Auth"], "summary": "Admin login step 1: verify email & password and issue short-lived TOTP challenge"}},
+            "/auth/admin/login/step2": {"post": {"tags": ["Auth"], "summary": "Admin login step 2: verify Google Authenticator TOTP challenge and create session"}},
             "/auth/admin/forgot-password": {"post": {"tags": ["Auth"], "summary": "Request password reset token (non-enumerating)"}},
             "/auth/admin/reset-password": {"post": {"tags": ["Auth"], "summary": "Reset password and revoke prior sessions"}},
             "/auth/logout": {"post": {"tags": ["Auth"], "summary": "Revoke current session"}},

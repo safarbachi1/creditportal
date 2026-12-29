@@ -269,6 +269,20 @@ def apply_extended_schema_and_seed(conn: sqlite3.Connection, master_key: bytes |
     if "purpose" not in otp_cols:
         conn.execute("ALTER TABLE otp_challenges ADD COLUMN purpose TEXT NOT NULL DEFAULT 'login'")
 
+    # Short-lived single-use challenges for two-step admin login (password -> TOTP).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS admin_mfa_challenges (
+            id TEXT PRIMARY KEY,
+            admin_id TEXT NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            consumed INTEGER NOT NULL DEFAULT 0,
+            expires_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
     # Editable landing-card presentation fields for providers (managed from Admin Console).
     prov_cols = {r["name"] for r in conn.execute("PRAGMA table_info(providers)").fetchall()}
     if "card_subtitle" not in prov_cols:

@@ -4071,3 +4071,423 @@ html[data-design="modern"] .page-header h1 {
     -webkit-backdrop-filter: none !important;
   }
 }
+
+/* =========================================================================
+   Employee Credit Dashboard — Glassmorphic Virtual Card & Polished KPIs
+   ========================================================================= */
+.emp-kpi-grid { gap: 14px; }
+.emp-kpi {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 16px 18px;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.22s ease,
+              border-color 0.22s ease;
+}
+.emp-kpi::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3px;
+  background: var(--border);
+  opacity: 0.9;
+  transition: opacity 0.22s ease;
+}
+.emp-kpi.is-avail {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.08) 0%, var(--surface) 58%);
+  border-color: rgba(16, 185, 129, 0.24);
+}
+.emp-kpi.is-avail::before { background: linear-gradient(90deg, #10b981, #0d9488, #38bdf8); }
+.emp-kpi.is-debt::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.emp-kpi.is-inst::before { background: linear-gradient(90deg, #6366f1, #38bdf8); }
+.emp-kpi.is-used::before { background: linear-gradient(90deg, #0ea5e9, #14b8a6); }
+.emp-kpi:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
+  border-color: var(--primary-soft-border);
+}
+html[data-theme="dark"] .emp-kpi.is-avail {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.14) 0%, var(--surface) 62%);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+html[data-theme="dark"] .emp-kpi:hover {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+}
+
+.emp-kpi-ic-avail { background: rgba(16, 185, 129, 0.14) !important; color: #059669 !important; }
+.emp-kpi-ic-debt { background: rgba(245, 158, 11, 0.14) !important; color: #b45309 !important; }
+.emp-kpi-ic-inst { background: rgba(99, 102, 241, 0.13) !important; color: #4f46e5 !important; }
+.emp-kpi-ic-used { background: rgba(14, 165, 233, 0.13) !important; color: #0284c7 !important; }
+html[data-theme="dark"] .emp-kpi-ic-avail { color: #34d399 !important; }
+html[data-theme="dark"] .emp-kpi-ic-debt { color: #fbbf24 !important; }
+html[data-theme="dark"] .emp-kpi-ic-inst { color: #a5b4fc !important; }
+html[data-theme="dark"] .emp-kpi-ic-used { color: #38bdf8 !important; }
+
+.emp-kpi-val-avail { color: #047857; }
+.emp-kpi-val-inst { color: #0f766e; }
+html[data-theme="dark"] .emp-kpi-val-avail { color: #34d399; }
+html[data-theme="dark"] .emp-kpi-val-inst { color: #5eead4; }
+
+.emp-kpi-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.emp-kpi-bar {
+  background: linear-gradient(90deg, #0d9488 0%, #10b981 55%, #38bdf8 100%) !important;
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Glassmorphic Interactive Virtual Card */
+.emp-hero-row { align-items: stretch; }
+.emp-vcard-glass {
+  position: relative;
+  height: 100%;
+  min-height: 252px;
+  border-radius: 24px;
+  padding: 22px 24px;
+  color: #f8fafc;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 340px 230px at 88% 12%, rgba(94, 234, 212, 0.34), transparent 65%),
+    radial-gradient(ellipse 260px 200px at 14% 92%, rgba(56, 189, 248, 0.30), transparent 65%),
+    linear-gradient(138deg, #062a2a 0%, #0a5850 42%, #0d9488 78%, #0284c7 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 42px -12px rgba(6, 78, 59, 0.36),
+    0 6px 16px -4px rgba(2, 132, 199, 0.18);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.32s ease;
+}
+
+.emp-vcard-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(26px);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+}
+.emp-vcard-orb-a {
+  width: 170px;
+  height: 170px;
+  top: -54px;
+  left: -34px;
+  background: rgba(110, 231, 183, 0.36);
+  opacity: 0.72;
+}
+.emp-vcard-orb-b {
+  width: 190px;
+  height: 190px;
+  bottom: -74px;
+  right: -40px;
+  background: rgba(56, 189, 248, 0.34);
+  opacity: 0.65;
+}
+.emp-vcard-sheen {
+  position: absolute;
+  inset: -40% -60%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0.09) 55%,
+    transparent 66%
+  );
+  transform: translateX(-55%);
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.emp-vcard-glass > *:not(.emp-vcard-orb):not(.emp-vcard-sheen) {
+  position: relative;
+  z-index: 2;
+}
+
+.emp-vcard-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.emp-vcard-kicker {
+  font-size: 11px;
+  color: rgba(236, 253, 245, 0.78);
+  font-weight: 500;
+}
+.emp-vcard-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-top: 2px;
+  letter-spacing: -0.01em;
+}
+.emp-vcard-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.emp-vcard-chip-wrap {
+  display: inline-flex;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22));
+}
+.emp-vcard-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ecfdf5;
+}
+.emp-vcard-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
+}
+.emp-vcard-status.is-suspended .emp-vcard-dot {
+  background: #f87171;
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.9);
+}
+
+.emp-vcard-avail-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: background-color 0.28s ease,
+              border-color 0.28s ease,
+              transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.3s ease;
+}
+.emp-vcard-avail-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(236, 253, 245, 0.88);
+}
+.emp-vcard-avail-val {
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(6, 78, 59, 0.25);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), text-shadow 0.28s ease;
+}
+
+.emp-vcard-number-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.emp-vcard-num-meta { min-width: 0; }
+.emp-vcard-num {
+  margin-top: 4px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+}
+.emp-vcard-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.emp-vcard-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.18s ease, border-color 0.2s ease;
+}
+.emp-vcard-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+.emp-vcard-foot {
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  padding-top: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.emp-vcard-foot-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: rgba(224, 242, 254, 0.92);
+}
+.emp-vcard-meter {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.emp-vcard-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #99f6e4 0%, #ffffff 100%);
+  box-shadow: 0 0 10px rgba(153, 246, 228, 0.7);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Interactive Hover / Focus Glassmorphism Spotlight */
+.emp-vcard-glass:hover,
+.emp-vcard-glass:focus-within {
+  transform: translateY(-4px) scale(1.012);
+  border-color: rgba(167, 243, 208, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.56),
+    inset 0 0 28px rgba(153, 246, 228, 0.14),
+    0 26px 52px -12px rgba(6, 78, 59, 0.44),
+    0 0 0 1px rgba(94, 234, 212, 0.25);
+}
+.emp-vcard-glass:hover .emp-vcard-sheen,
+.emp-vcard-glass:focus-within .emp-vcard-sheen {
+  transform: translateX(58%);
+}
+.emp-vcard-glass:hover .emp-vcard-orb-a { transform: translate(18px, 14px) scale(1.16); opacity: 0.95; }
+.emp-vcard-glass:hover .emp-vcard-orb-b { transform: translate(-18px, -12px) scale(1.14); opacity: 0.9; }
+.emp-vcard-glass:hover .emp-vcard-avail-box,
+.emp-vcard-glass:focus-within .emp-vcard-avail-box {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.46);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44), 0 10px 22px rgba(6, 78, 59, 0.22);
+}
+.emp-vcard-glass:hover .emp-vcard-avail-val,
+.emp-vcard-glass:focus-within .emp-vcard-avail-val {
+  transform: scale(1.03);
+  text-shadow: 0 0 18px rgba(167, 243, 208, 0.65);
+}
+
+/* Provider Share & Recent Transactions Cards */
+.emp-share-card,
+.emp-tx-card {
+  border-radius: 18px;
+  overflow: hidden;
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.emp-prov-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.emp-prov-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.emp-prov-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 110px;
+}
+.emp-prov-bar {
+  height: 4px;
+  width: 100%;
+  max-width: 120px;
+  border-radius: 999px;
+  background: var(--neutral-bg);
+  overflow: hidden;
+}
+.emp-prov-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.45s ease;
+}
+.emp-issue-btn {
+  border-radius: 10px;
+  font-weight: 700;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.emp-issue-btn:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.2);
+}
+.emp-share-table tbody tr,
+.emp-tx-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+@media (max-width: 1024px) {
+  .emp-hero-row .col-span-5,
+  .emp-hero-row .col-span-7 {
+    grid-column: span 12;
+  }
+  .emp-vcard-glass { min-height: 230px; }
+}
+@media (max-width: 768px) {
+  .emp-vcard-glass {
+    padding: 18px;
+    border-radius: 20px;
+    min-height: 215px;
+  }
+  .emp-vcard-num { font-size: 16.5px; letter-spacing: 0.05em; }
+  .emp-vcard-avail-box,
+  .emp-vcard-status,
+  .emp-vcard-icon-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .emp-vcard-avail-val { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emp-vcard-glass,
+  .emp-vcard-sheen,
+  .emp-vcard-orb,
+  .emp-vcard-avail-box,
+  .emp-vcard-avail-val,
+  .emp-kpi,
+  .emp-issue-btn {
+    transition: none !important;
+  }
+  .emp-vcard-glass:hover,
+  .emp-kpi:hover {
+    transform: none !important;
+  }
+}

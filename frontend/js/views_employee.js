@@ -149,9 +149,10 @@ function renderOverview(state, data) {
   const emp = data.employee;
   const sum = data.summary;
   const cardId = state.showCardUnmasked ? emp.rasa_id : emp.rasa_id_masked;
-  const pct = sum.total_limit_toman > 0
-    ? Math.min(100, Math.round(((sum.total_used_toman + sum.total_reserved_toman) / sum.total_limit_toman) * 100))
-    : 0;
+  const totalLimit = Number(sum.total_limit_toman || 0);
+  const usedPlusRes = Number(sum.total_used_toman || 0) + Number(sum.total_reserved_toman || 0);
+  const pct = totalLimit > 0 ? Math.min(100, Math.round((usedPlusRes / totalLimit) * 100)) : 0;
+  const availPct = totalLimit > 0 ? Math.max(0, Math.min(100, Math.round((Number(sum.total_available_toman || 0) / totalLimit) * 100))) : 0;
 
   return `
     ${emp.status === 'suspended' ? `
@@ -161,70 +162,106 @@ function renderOverview(state, data) {
       </div>
     ` : ''}
 
-    <div class="grid-4">
-      <div class="kpi-card">
+    <div class="grid-4 emp-kpi-grid">
+      <div class="kpi-card emp-kpi is-avail">
         <div class="kpi-top">
           <span class="kpi-label">مانده اعتبار قابل استفاده</span>
-          <span class="kpi-icon" style="background:#ecfdf5;color:#047857;">${icon('wallet')}</span>
+          <span class="kpi-icon emp-kpi-ic-avail">${icon('wallet')}</span>
         </div>
-        <div class="kpi-value text-success">${formatToman(sum.total_available_toman)}</div>
-        <div class="kpi-meta tnum">از سقف مصوب ${formatToman(sum.total_limit_toman)}${sum.total_reserved_toman ? ` · رزرو: ${formatToman(sum.total_reserved_toman)}` : ''}</div>
+        <div class="kpi-value emp-kpi-val-avail">${formatToman(sum.total_available_toman)}</div>
+        <div class="kpi-meta tnum">${toFa(availPct)}٪ از سقف مصوب ${formatToman(sum.total_limit_toman)}${sum.total_reserved_toman ? ` · رزرو: ${formatToman(sum.total_reserved_toman)}` : ''}</div>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card emp-kpi is-debt">
         <div class="kpi-top">
           <span class="kpi-label">مانده بدهی فعلی</span>
-          <span class="kpi-icon" style="background:#fffbeb;color:#b45309;">${icon('bank')}</span>
+          <span class="kpi-icon emp-kpi-ic-debt">${icon('bank')}</span>
         </div>
         <div class="kpi-value">${formatToman(sum.debt_toman)}</div>
         <div class="kpi-meta">شاخص مجزا از مانده اعتبار قابل خرید</div>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card emp-kpi is-inst">
         <div class="kpi-top">
           <span class="kpi-label">مجموع اقساط سررسید بعدی</span>
-          <span class="kpi-icon" style="background:#eef2ff;color:#3730a3;">${icon('calendar')}</span>
+          <span class="kpi-icon emp-kpi-ic-inst">${icon('calendar')}</span>
         </div>
-        <div class="kpi-value text-primary">${formatToman(sum.next_installment_toman)}</div>
-        <div class="kpi-meta tnum">تاریخ سررسید: ${escapeHtml(sum.next_due_date)}</div>
+        <div class="kpi-value emp-kpi-val-inst">${formatToman(sum.next_installment_toman)}</div>
+        <div class="kpi-meta tnum">تاریخ سررسید: ${escapeHtml(toFa(sum.next_due_date))}</div>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card emp-kpi is-used">
         <div class="kpi-top">
           <span class="kpi-label">مصرف ثبت‌شده دوره</span>
-          <span class="kpi-icon" style="background:#f0f9ff;color:#0369a1;">${icon('activity')}</span>
+          <span class="kpi-icon emp-kpi-ic-used">${icon('activity')}</span>
         </div>
         <div class="kpi-value">${formatToman(sum.total_used_toman)}</div>
-        <div class="progress" style="margin-top:4px;"><div class="progress-bar" style="width:${pct}%;background:var(--primary-bright);"></div></div>
+        <div class="emp-kpi-prog-row">
+          <div class="progress" style="flex:1;"><div class="progress-bar emp-kpi-bar" style="width:${pct}%;"></div></div>
+          <span class="text-xs fw-700 tnum text-muted">${toFa(pct)}٪</span>
+        </div>
       </div>
     </div>
 
-    <div class="grid-12">
+    <div class="grid-12 emp-hero-row">
       <div class="col-span-5">
-        <div class="virtual-card" style="height:100%;">
-          <div class="row-between">
-            <div>
-              <div class="text-xs" style="color:#cbd5e1;">شناسه اعتبار سازمانی</div>
-              <div class="fw-700" style="font-size:16px;margin-top:2px;">${escapeHtml(emp.full_name)}</div>
+        <div class="virtual-card emp-vcard-glass" tabindex="0" aria-label="کارت اعتبار سازمانی ${escapeHtml(emp.full_name)}">
+          <div class="emp-vcard-orb emp-vcard-orb-a" aria-hidden="true"></div>
+          <div class="emp-vcard-orb emp-vcard-orb-b" aria-hidden="true"></div>
+          <div class="emp-vcard-sheen" aria-hidden="true"></div>
+
+          <div class="emp-vcard-top">
+            <div class="emp-vcard-holder">
+              <div class="emp-vcard-kicker">شناسه اعتبار سازمانی</div>
+              <div class="emp-vcard-name">${escapeHtml(emp.full_name)}</div>
             </div>
-            <span class="badge ${emp.status === 'active' ? 'badge-success' : 'badge-danger'}">${emp.status === 'active' ? 'فعال' : 'تعلیق'}</span>
-          </div>
-          <div>
-            <div class="row-between" style="margin-bottom:6px;">
-              <span class="text-xs" style="color:#cbd5e1;">شناسه اصلی ۱۶ رقمی (داخلی)</span>
-              <div class="row" style="gap:6px;">
-                <button type="button" class="btn btn-sm btn-ghost-dark" data-action="toggle-card-mask">${icon('eye', 'icon-sm')}</button>
-                <button type="button" class="btn btn-sm btn-ghost-dark" data-action="copy-text" data-value="${escapeHtml(emp.rasa_id)}" data-label="شناسه ۱۶ رقمی">${icon('copy', 'icon-sm')}</button>
-              </div>
+            <div class="emp-vcard-badges">
+              <span class="emp-vcard-chip-wrap" aria-hidden="true">
+                <svg width="34" height="24" viewBox="0 0 36 26" fill="none">
+                  <rect x="0.75" y="0.75" width="34.5" height="24.5" rx="5.25" fill="url(#empChipGrad)" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+                  <path d="M12 1V25M24 1V25M1 9H12M24 9H35M1 17H12M24 17H35M12 13H24" stroke="rgba(90,62,12,0.38)" stroke-width="1"/>
+                  <defs>
+                    <linearGradient id="empChipGrad" x1="0" y1="0" x2="36" y2="26" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#fef3c7"/>
+                      <stop offset="0.52" stop-color="#eab308"/>
+                      <stop offset="1" stop-color="#ca8a04"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span class="emp-vcard-status ${emp.status === 'active' ? 'is-active' : 'is-suspended'}">
+                <span class="emp-vcard-dot"></span>${emp.status === 'active' ? 'فعال' : 'تعلیق'}
+              </span>
             </div>
-            <div class="vcard-num">${escapeHtml(toFa(cardId))}</div>
           </div>
-          <div class="row-between text-xs" style="border-top:1px solid rgba(255,255,255,0.16);padding-top:12px;color:#dbeafe;">
-            <span>سقف کل: <strong class="tnum">${formatToman(emp.total_limit_toman)}</strong></span>
-            <span>انقضا: <strong class="tnum">${escapeHtml(toFa(emp.valid_until))}</strong></span>
+
+          <div class="emp-vcard-avail-box">
+            <div class="emp-vcard-avail-label">اعتبار قابل استفاده</div>
+            <div class="emp-vcard-avail-val tnum">${formatToman(sum.total_available_toman)}</div>
+          </div>
+
+          <div class="emp-vcard-number-row">
+            <div class="emp-vcard-num-meta">
+              <span class="emp-vcard-kicker">شناسه اصلی ۱۶ رقمی (داخلی)</span>
+              <div class="vcard-num emp-vcard-num">${escapeHtml(toFa(cardId))}</div>
+            </div>
+            <div class="emp-vcard-actions">
+              <button type="button" class="emp-vcard-icon-btn" data-action="toggle-card-mask" title="${state.showCardUnmasked ? 'مخفی‌سازی شماره' : 'نمایش شماره'}" aria-label="نمایش یا مخفی‌سازی شماره">${icon('eye', 'icon-sm')}</button>
+              <button type="button" class="emp-vcard-icon-btn" data-action="copy-text" data-value="${escapeHtml(emp.rasa_id)}" data-label="شناسه ۱۶ رقمی" title="کپی شناسه" aria-label="کپی شناسه">${icon('copy', 'icon-sm')}</button>
+            </div>
+          </div>
+
+          <div class="emp-vcard-foot">
+            <div class="emp-vcard-foot-meta">
+              <span>سقف کل: <strong class="tnum">${formatToman(emp.total_limit_toman)}</strong></span>
+              <span>انقضا: <strong class="tnum">${escapeHtml(toFa(emp.valid_until))}</strong></span>
+            </div>
+            <div class="emp-vcard-meter" title="میزان مصرف دوره: ${toFa(pct)}٪">
+              <div class="emp-vcard-meter-fill" style="width:${availPct}%;"></div>
+            </div>
           </div>
         </div>
       </div>
 
       <div class="col-span-7">
-        <div class="card" style="height:100%;">
+        <div class="card emp-share-card" style="height:100%;">
           <div class="card-head">
             <div>
               <h3 class="card-title">تفکیک سهمیه اعتبار نزد تامین‌کنندگان مجاز</h3>
@@ -232,7 +269,7 @@ function renderOverview(state, data) {
             </div>
           </div>
           <div class="table-wrap">
-            <table class="table">
+            <table class="table emp-share-table">
               <thead>
                 <tr>
                   <th>تامین‌کننده</th>
@@ -243,23 +280,33 @@ function renderOverview(state, data) {
                 </tr>
               </thead>
               <tbody class="tnum">
-                ${data.shares.map((s) => `
-                  <tr>
-                    <td class="fw-700">
-                      <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(s.color_hex)};margin-left:6px;"></span>
-                      ${escapeHtml(s.provider_name)}
-                    </td>
-                    <td>${formatToman(s.allocated_toman)}</td>
-                    <td class="text-muted">${formatToman(s.used_toman + s.reserved_toman)}</td>
-                    <td class="fw-700 text-success">${formatToman(s.available_toman)}</td>
-                    <td>
-                      <button type="button" class="btn btn-sm btn-soft-primary" ${emp.status !== 'active' || s.available_toman < 100000 ? 'disabled' : ''}
-                        data-action="open-purchase-modal" data-provider-id="${escapeHtml(s.provider_id)}">
-                        صدور مجوز
-                      </button>
-                    </td>
-                  </tr>
-                `).join('')}
+                ${data.shares.map((s) => {
+                  const sAlloc = Number(s.allocated_toman || 0);
+                  const sUsed = Number(s.used_toman || 0) + Number(s.reserved_toman || 0);
+                  const sPct = sAlloc > 0 ? Math.min(100, Math.round((sUsed / sAlloc) * 100)) : 0;
+                  return `
+                    <tr>
+                      <td>
+                        <div class="emp-prov-cell">
+                          <span class="emp-prov-dot" style="background:${escapeHtml(s.color_hex)};box-shadow:0 0 0 3px ${escapeHtml(s.color_hex)}22;"></span>
+                          <div class="emp-prov-meta">
+                            <span class="fw-700">${escapeHtml(s.provider_name)}</span>
+                            <div class="emp-prov-bar"><span style="width:${sPct}%;background:${escapeHtml(s.color_hex)};"></span></div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>${formatToman(s.allocated_toman)}</td>
+                      <td class="text-muted">${formatToman(sUsed)}</td>
+                      <td class="fw-700 text-success">${formatToman(s.available_toman)}</td>
+                      <td>
+                        <button type="button" class="btn btn-sm btn-soft-primary emp-issue-btn" ${emp.status !== 'active' || s.available_toman < 100000 ? 'disabled' : ''}
+                          data-action="open-purchase-modal" data-provider-id="${escapeHtml(s.provider_id)}">
+                          صدور مجوز
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -267,13 +314,15 @@ function renderOverview(state, data) {
       </div>
     </div>
 
-    <div class="card">
+    <div class="card emp-tx-card">
       <div class="card-head">
-        <h3 class="card-title">آخرین تراکنش‌ها و وضعیت چرخه اعتبار</h3>
+        <div>
+          <h3 class="card-title">آخرین تراکنش‌ها و وضعیت چرخه اعتبار</h3>
+        </div>
         <button type="button" class="btn btn-sm btn-outline" data-action="emp-tab" data-tab="transactions">مشاهده همه</button>
       </div>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table emp-tx-table">
           <thead>
             <tr>
               <th>شناسه</th>
@@ -289,7 +338,7 @@ function renderOverview(state, data) {
               const st = TX_STATE_MAP[tx.state] || { label: tx.state, cls: 'badge-neutral' };
               return `
                 <tr>
-                  <td class="mono text-xs">${escapeHtml(tx.id)}</td>
+                  <td><bdi dir="ltr" class="id-ltr text-xs text-muted">${escapeHtml(toFa(tx.id))}</bdi></td>
                   <td>${escapeHtml(tx.provider_name)}</td>
                   <td class="fw-700">${escapeHtml(tx.merchant_name)}</td>
                   <td class="fw-700">${formatExactToman(tx.amount_toman)}</td>

@@ -3090,6 +3090,83 @@ input[type="number"], input[type="tel"] {
 }
 
 /* =========================================================================
+   Model 2 Animated Orbital Crest Logo & Badge Wordmark
+   ========================================================================= */
+.brand-mark.brand-mark-crest,
+.brand-mark-crest {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0;
+  width: auto;
+  height: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.2;
+}
+.brand-badge {
+  font-size: 9.8px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #0f766e, #059669);
+  color: #ffffff;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+html[data-theme="dark"] .brand-badge {
+  background: linear-gradient(135deg, #14b8a6, #0d9488);
+  color: #052e2b;
+}
+.brand-badge.is-on-dark {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ecfdf5;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.logo-ring-a, .logo-ring-b {
+  transform-origin: 24px 24px;
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.logo-bar {
+  transform-origin: 24px 24px;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.logo-stroke-a {
+  stroke-dasharray: 96;
+  animation: logoDraw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.logo-stroke-b {
+  stroke-dasharray: 96;
+  animation: logoDraw 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.logo-core {
+  transform-origin: 24px 24px;
+  animation: logoCoreBreathe 2.8s ease-in-out infinite;
+}
+.brand-lockup:hover .logo-ring-a,
+.brand-lockup-light:hover .logo-ring-a { transform: rotate(24deg); }
+.brand-lockup:hover .logo-ring-b,
+.brand-lockup-light:hover .logo-ring-b { transform: rotate(-24deg); }
+.brand-lockup:hover .logo-bar,
+.brand-lockup-light:hover .logo-bar { transform: scaleX(1.12); }
+
+@keyframes logoDraw {
+  from { stroke-dashoffset: 96; opacity: 0.25; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes logoCoreBreathe {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.2); opacity: 0.78; }
+}
+
+/* =========================================================================
    Modern Interactive Landing Page (.lp-*) — Full Light & Dark Theme Parity
    ========================================================================= */
 .lp-hero {

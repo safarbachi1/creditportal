@@ -756,6 +756,18 @@ function renderLandingModern(state) {
   `;
 }
 
+function renderBrandCrest(size = 36) {
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <rect x="2" y="2" width="44" height="44" rx="14" fill="rgba(11,31,41,0.52)" stroke="rgba(153,246,228,0.45)" stroke-width="1.2"/>
+      <g class="logo-ring-a"><path class="logo-stroke-a" d="M24 9.5C32 9.5 38.5 16 38.5 24" stroke="#5eead4" stroke-width="3.8" stroke-linecap="round"/></g>
+      <g class="logo-ring-b"><path class="logo-stroke-b" d="M24 38.5C16 38.5 9.5 32 9.5 24" stroke="#d1fae5" stroke-width="3.8" stroke-linecap="round"/></g>
+      <rect class="logo-bar" x="17.5" y="22.2" width="13" height="3.6" rx="1.8" fill="#ffffff"/>
+      <circle class="logo-core" cx="24" cy="24" r="3" fill="#34d399"/>
+    </svg>
+  `;
+}
+
 export function renderEmployeeLogin(state) {
   const mode = state.empLogin.mode || 'login';
   const step = state.empLogin.step;
@@ -763,10 +775,13 @@ export function renderEmployeeLogin(state) {
   return `
     <div class="split-auth">
       <div class="split-auth-visual">
-        <div class="row" style="z-index:1;">
-          <div class="brand-mark" style="background:rgba(255,255,255,0.2);">${icon('shield')}</div>
+        <div class="row brand-lockup-light" style="z-index:1;">
+          <div class="brand-mark-crest">${renderBrandCrest(38)}</div>
           <div style="text-align:right;">
-            <div class="fw-800" style="font-size:15px;">سامانه اعتبار سازمان</div>
+            <div class="brand-title-row">
+              <span class="fw-800" style="font-size:15px;">سامانه اعتبار</span>
+              <span class="brand-badge is-on-dark">سازمان</span>
+            </div>
             <div class="text-xs" style="color:#d1fae5;">درگاه خدمات رفاهی کارکنان</div>
           </div>
         </div>
@@ -923,10 +938,13 @@ export function renderAdminLogin(state) {
   return `
     <div class="split-auth">
       <div class="split-auth-visual">
-        <div class="row" style="z-index:1;">
-          <div class="brand-mark" style="background:rgba(255,255,255,0.2);">${icon('shield')}</div>
+        <div class="row brand-lockup-light" style="z-index:1;">
+          <div class="brand-mark-crest">${renderBrandCrest(38)}</div>
           <div style="text-align:right;">
-            <div class="fw-800" style="font-size:15px;">پنل مدیریت سازمان</div>
+            <div class="brand-title-row">
+              <span class="fw-800" style="font-size:15px;">پنل مدیریت</span>
+              <span class="brand-badge is-on-dark">سازمان</span>
+            </div>
             <div class="text-xs" style="color:#d1fae5;">مختص مدیران و کارشناسان</div>
           </div>
         </div>
